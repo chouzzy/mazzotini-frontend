@@ -239,7 +239,7 @@ export default function UserManagementPage() {
                         <Flex gap={4} wrap="wrap" align="flex-end">
                             <Box flex={1} minW={{ base: 'full', md: '200px' }}>
                                 <Field.Root>
-                                    <Field.Label fontSize="sm" color="gray.400">Busca por Nome ou E-mail</Field.Label>
+                                    <Field.Label fontSize="sm" color="gray.400">Busca por Nome, E-mail ou CPF/CNPJ</Field.Label>
                                     <Input
                                         placeholder="Comece a digitar para pesquisar..."
                                         value={searchQuery}
