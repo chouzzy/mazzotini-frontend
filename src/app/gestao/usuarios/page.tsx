@@ -118,7 +118,7 @@ export default function UserManagementPage() {
     const approvedToParam   = approvedTo   ? `&approvedTo=${approvedTo}`     : '';
 
     const { data, isLoading, error, mutate } = useApi<PaginatedUsersResponse>(
-        `/api/management/users?page=${page}&limit=${limit}&search=${debouncedSearch}&role=${filterRole}&status=${filterStatus}&placeholder=${filterOnlyShadow}&associateSearch=${debouncedAssociate}${approvedFromParam}${approvedToParam}`
+        `/api/management/users?page=${page}&limit=${limit}&search=${encodeURIComponent(debouncedSearch)}&role=${filterRole}&status=${filterStatus}&placeholder=${filterOnlyShadow}&associateSearch=${encodeURIComponent(debouncedAssociate)}${approvedFromParam}${approvedToParam}`
     );
     const { data: pendingUsers, isLoading: isLoadingPending } = useApi<UserProfile[]>('/api/management/pending-users');
 
@@ -172,7 +172,7 @@ export default function UserManagementPage() {
             });
 
             const response = await fetch(
-                `${process.env.NEXT_PUBLIC_API_BASE_URL}/api/management/users?page=1&limit=500&search=${debouncedSearch}&role=${filterRole}&status=${filterStatus}&placeholder=${filterOnlyShadow}&associateSearch=${debouncedAssociate}${approvedFromParam}${approvedToParam}`,
+                `${process.env.NEXT_PUBLIC_API_BASE_URL}/api/management/users?page=1&limit=500&search=${encodeURIComponent(debouncedSearch)}&role=${filterRole}&status=${filterStatus}&placeholder=${filterOnlyShadow}&associateSearch=${encodeURIComponent(debouncedAssociate)}${approvedFromParam}${approvedToParam}`,
                 { headers: { Authorization: `Bearer ${token}` } }
             );
             
@@ -239,7 +239,7 @@ export default function UserManagementPage() {
                         <Flex gap={4} wrap="wrap" align="flex-end">
                             <Box flex={1} minW={{ base: 'full', md: '200px' }}>
                                 <Field.Root>
-                                    <Field.Label fontSize="sm" color="gray.400">Busca por Nome ou E-mail</Field.Label>
+                                    <Field.Label fontSize="sm" color="gray.400">Busca por Nome, E-mail ou CPF/CNPJ</Field.Label>
                                     <Input
                                         placeholder="Comece a digitar para pesquisar..."
                                         value={searchQuery}
