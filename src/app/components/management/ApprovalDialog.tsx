@@ -68,7 +68,7 @@ export function ApprovalDialog({ user, isOpen, onClose, onUpdateSuccess }: Appro
         setIsLoading(true);
         try {
             const token = await getAccessTokenSilently({ authorizationParams: { audience: process.env.NEXT_PUBLIC_API_AUDIENCE! } });
-            const { data } = await axios.patch<{ merged?: unknown[] }>(
+            const { data } = await axios.patch<{ merged?: unknown[]; legalOneWarnings?: string[] }>(
                 `${process.env.NEXT_PUBLIC_API_BASE_URL}/api/management/users/${user.id}/approve`,
                 { shadowUserIds },
                 { headers: { Authorization: `Bearer ${token}` } }
@@ -78,6 +78,16 @@ export function ApprovalDialog({ user, isOpen, onClose, onUpdateSuccess }: Appro
                 ? ` ${mergedCount === 1 ? '1 cadastro importado do Legal One foi juntado' : `${mergedCount} cadastros importados do Legal One foram juntados`} à conta.`
                 : '';
             toaster.create({ title: "Perfil Aprovado!", description: `${user.name} agora tem acesso à plataforma.${mergedNote}`, type: "success" });
+            // E-mail, telefone ou endereço que o Legal One recusou: a aprovação seguiu, mas o contato lá ficou sem eles
+            const warnings = data?.legalOneWarnings ?? [];
+            if (warnings.length) {
+                toaster.create({
+                    title: "Confira o contato no Legal One",
+                    description: `O Legal One recusou: ${warnings.join('; ')}. Corrija direto lá.`,
+                    type: "warning",
+                    duration: 15000,
+                });
+            }
             onUpdateSuccess();
         } catch (error: any) {
             console.error("Erro ao aprovar perfil:", error);
