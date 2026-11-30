@@ -92,10 +92,10 @@ export default function ControlPanelPage() {
 
                     {isLoading && !data && <Flex justify="center" py={10}><Spinner size="xl" /></Flex>}
 
-                    {error && !data && (
+                    {error && (
                         <Flex gap={3} bg="red.900" p={4} borderRadius="md" align="center">
                             <Icon as={PiWarningCircle} boxSize={6} color="red.300" />
-                            <Text>Não foi possível carregar o painel da Controladoria.</Text>
+                            <Text>{data ? 'Não foi possível atualizar o painel; os números abaixo são da última leitura.' : 'Não foi possível carregar o painel da Controladoria.'}</Text>
                         </Flex>
                     )}
 

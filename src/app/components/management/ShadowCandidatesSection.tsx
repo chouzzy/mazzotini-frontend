@@ -1,6 +1,7 @@
 // /src/app/components/management/ShadowCandidatesSection.tsx
 'use client';
 
+import { useEffect } from 'react';
 import { Box, Checkbox, Flex, Heading, Spinner, Text, VStack } from '@chakra-ui/react';
 import { useApi } from '@/hooks/useApi';
 import { maskCPFOrCNPJ } from '@/utils/masks';
@@ -50,6 +51,14 @@ export function ShadowCandidatesSection({ userId, selectedIds, onChange, disable
     const { data, error, isLoading } = useApi<ShadowCandidatesResult>(
         `/api/management/users/${userId}/shadow-candidates`
     );
+
+    // Um cadastro que saiu da lista (juntado a outra conta, por exemplo) deixa de ir na aprovação.
+    useEffect(() => {
+        if (!data) return;
+        const listed = new Set(data.byName.map(c => c.id));
+        const kept = selectedIds.filter(id => listed.has(id));
+        if (kept.length !== selectedIds.length) onChange(kept);
+    }, [data, selectedIds, onChange]);
 
     if (isLoading) {
         return (
