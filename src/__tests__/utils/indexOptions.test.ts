@@ -29,8 +29,10 @@ describe('buildUpdateIndexTypeOptions', () => {
     it('oferece os índices da calculadora, os da correção antiga e "Outro"', () => {
         const options = values(buildUpdateIndexTypeOptions('TJSP_LEI14905'));
 
-        expect(options).toEqual([...values(CALCULATOR_INDEXES), 'SELIC', 'CDI', 'IGP-M', 'Outro']);
+        expect(options).toEqual([...values(CALCULATOR_INDEXES), 'CDI', 'IGP-M', 'Outro']);
         expect(options).toContain(NAO_ATUALIZAR);
+        // A SELIC é da calculadora e da correção antiga: aparece uma vez só
+        expect(options.filter(v => v === 'SELIC')).toHaveLength(1);
     });
 
     it('inclui o valor atual do processo quando ele não está na lista', () => {
