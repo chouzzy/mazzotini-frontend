@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
     addMonthsISO, calculationError, compensatoryRateSummary, formatBR, MORATORY_MODES, newCalculationFrom, nextCalculationLabel, parseBR, parseDisplayDate,
-    parseReferenceMonthInput, toDisplayDate, toDraft, toDrafts, toPayload, CalcDraft, InstallmentType,
+    parseReferenceMonthInput, toDisplayDate, toDraft, toDrafts, toPayload, CalcDraft, InstallmentType, DEFAULT_ABATIMENTO_CHARGES,
 } from '@/utils/calculationForm';
 
 // Parâmetros fictícios de um processo com dois contratos, como a API devolve
@@ -36,7 +36,7 @@ const saved = {
 const draftA = () => toDraft(saved, 'Contrato A');
 const withRows = (d: CalcDraft, installments: CalcDraft['installments']): CalcDraft => ({ ...d, installments });
 const row = (baseValue: string, baseDate: string, type: InstallmentType = 'DEBITO') =>
-    ({ baseValue, baseDate, description: '', type, deductionPoint: 'APOS_TUDO' as const });
+    ({ baseValue, baseDate, description: '', type, deductionPoint: 'APOS_TUDO' as const, charges: { ...DEFAULT_ABATIMENTO_CHARGES } });
 
 describe('datas', () => {
     it('converte entre DD/MM/AAAA e ISO', () => {
@@ -175,6 +175,24 @@ describe('toPayload', () => {
         });
         const reopened = toDraft({ installments: result.ok ? result.payload.installments : [] }, 'Cálculo 1');
         expect(reopened.installments[1]).toMatchObject({ baseValue: '350,00', baseDate: '05/10/2025', type: 'CUSTA' });
+    });
+
+    it('envia os encargos só no abatimento, e o rascunho os recupera', () => {
+        const charges = { correction: false, moratory: true, compensatory: true, multa: true };
+        const result = toPayload(withRows(draftA(), [
+            { ...row('2.000,00', '01/09/2025'), charges: { ...charges } },
+            { ...row('100,00', '10/03/2026', 'ABATIMENTO'), charges },
+        ]));
+
+        expect(result.ok && result.payload.installments[0].charges).toBeUndefined();
+        expect(result.ok && result.payload.installments[1].charges).toEqual(charges);
+        const reopened = toDraft({ installments: result.ok ? result.payload.installments : [] }, 'Cálculo 1');
+        expect(reopened.installments[1].charges).toEqual(charges);
+    });
+
+    it('abatimento salvo antes das caixas abre só com a correção marcada', () => {
+        const draft = toDraft({ installments: [{ baseValue: 100, baseDate: '2026-03-10T00:00:00.000Z', type: 'ABATIMENTO' }] }, 'Cálculo 1');
+        expect(draft.installments[0].charges).toEqual({ correction: true, moratory: false, compensatory: false, multa: false });
     });
 });
 

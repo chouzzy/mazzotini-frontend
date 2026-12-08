@@ -23,12 +23,31 @@ export const MORATORY_MODES = [
 
 export type MoratoryMode = typeof MORATORY_MODES[number]['value'];
 
+/** Encargos de um abatimento, cada um com a sua caixa, como no Debit. */
+export interface AbatimentoCharges {
+    correction:   boolean;
+    moratory:     boolean;
+    compensatory: boolean;
+    multa:        boolean;
+}
+
+/** Sem escolha, o abatimento é só corrigido, como antes das caixas. */
+export const DEFAULT_ABATIMENTO_CHARGES: AbatimentoCharges = { correction: true, moratory: false, compensatory: false, multa: false };
+
+export const ABATIMENTO_CHARGE_OPTIONS: { key: keyof AbatimentoCharges; label: string }[] = [
+    { key: 'correction',   label: 'Correção monetária' },
+    { key: 'moratory',     label: 'Juros moratórios' },
+    { key: 'compensatory', label: 'Juros remuneratórios' },
+    { key: 'multa',        label: 'Multa' },
+];
+
 export interface Installment {
     baseValue:      string;
     baseDate:       string;  // DD/MM/AAAA no form, convertido para ISO no envio
     description:    string;
     type:           InstallmentType;
     deductionPoint: DeductionPoint;
+    charges:        AbatimentoCharges;  // só vale no abatimento
 }
 
 /** Um dos cálculos do processo, como o formulário edita. */
@@ -81,10 +100,14 @@ export interface CalculationPayload {
         description?:    string;
         type:            InstallmentType;
         deductionPoint?: DeductionPoint;
+        charges?:        AbatimentoCharges;
     }[];
 }
 
-export const EMPTY_INSTALLMENT: Installment = { baseValue: '', baseDate: '', description: '', type: 'DEBITO', deductionPoint: 'APOS_TUDO' };
+export const EMPTY_INSTALLMENT: Installment = {
+    baseValue: '', baseDate: '', description: '', type: 'DEBITO', deductionPoint: 'APOS_TUDO',
+    charges: { ...DEFAULT_ABATIMENTO_CHARGES },
+};
 
 /** ISO YYYY-MM-DD → DD/MM/AAAA (para exibição). */
 export const toDisplayDate = (iso: string): string => {
@@ -218,6 +241,7 @@ export const toDraft = (p: any, label: string): CalcDraft => ({
             description:    i.description ?? '',
             type:           i.type ?? 'DEBITO',
             deductionPoint: i.deductionPoint ?? 'APOS_TUDO',
+            charges:        { ...DEFAULT_ABATIMENTO_CHARGES, ...(i.charges ?? {}) },
           }))
         : [{ ...EMPTY_INSTALLMENT }],
 });
@@ -264,6 +288,7 @@ export const toPayload = (d: CalcDraft): PayloadResult => {
             description:    row.description || undefined,
             type:           row.type,
             deductionPoint: row.type === 'ABATIMENTO' ? row.deductionPoint : undefined,
+            charges:        row.type === 'ABATIMENTO' ? { ...DEFAULT_ABATIMENTO_CHARGES, ...(row.charges ?? {}) } : undefined,
         });
     }
     if (!installments.some(i => i.type === 'DEBITO')) {

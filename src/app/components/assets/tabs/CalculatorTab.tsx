@@ -18,9 +18,9 @@ import { Toaster, toaster } from '@/components/ui/toaster';
 import { useApi } from '@/hooks/useApi';
 import { CALCULATOR_INDEXES } from '@/utils/indexOptions';
 import {
-    addMonthsISO, calculationError, CalcDraft, CalculationPayload, compensatoryRateSummary, currentMonthISO, DeductionPoint, formatBR,
+    ABATIMENTO_CHARGE_OPTIONS, addMonthsISO, calculationError, CalcDraft, CalculationPayload, compensatoryRateSummary, currentMonthISO, DeductionPoint, formatBR,
     MORATORY_MODES, newCalculationFrom, nextCalculationLabel, parseBR, parseDisplayDate, parseReferenceMonthInput,
-    toDisplayDate, toDrafts, toPayload,
+    EMPTY_INSTALLMENT, toDisplayDate, toDrafts, toPayload,
 } from '@/utils/calculationForm';
 import { DetailedCreditAsset } from '@/app/processos/[legalOneId]/page';
 
@@ -113,9 +113,15 @@ interface AbatimentoResult {
     baseDate:         string;
     baseValue:        number;
     correctionFactor: number;
-    correctedValue:   number;
+    correctedValue:   number;    // só a correção
     deductionPoint:   DeductionPoint;
     nominalFloor?:    boolean;   // inflação negativa no período: ficou no valor original
+    // Desde os encargos do abatimento (D29); resultados antigos não trazem
+    charges?:              { correction: boolean; moratory: boolean; compensatory: boolean; multa: boolean };
+    moratoryInterest?:     number;
+    compensatoryInterest?: number;
+    multaValue?:           number;
+    deductedValue?:        number;  // o que sai do total: corrigido + encargos marcados
 }
 
 interface CustaResult {
@@ -225,7 +231,7 @@ export function CalculatorTab({ asset, onRefresh }: TabProps) {
             feesOnMulta:          false,
             deflate:              false,
             referenceMonth:       '',
-            installments: [{ baseValue: '', baseDate: '', description: '', type: 'DEBITO', deductionPoint: 'APOS_TUDO' }],
+            installments: [{ ...EMPTY_INSTALLMENT }],
         },
     });
 
@@ -303,11 +309,10 @@ export function CalculatorTab({ asset, onRefresh }: TabProps) {
         const count = Math.max(1, Math.min(120, parseInt(bulkCount) || 1));
         for (let i = 0; i < count; i++) {
             append({
+                ...EMPTY_INSTALLMENT,
                 baseValue:      bulkValue,
                 baseDate:       toDisplayDate(addMonthsISO(isoStart, i * step)),
                 description:    bulkDesc ? `${bulkDesc} ${i + 1}` : '',
-                type:           'DEBITO',
-                deductionPoint: 'APOS_TUDO',
             });
         }
         toaster.create({ title: `${count} parcela(s) adicionada(s).`, type: 'success' });
@@ -333,12 +338,11 @@ export function CalculatorTab({ asset, onRefresh }: TabProps) {
             if (parts.length < 2 || !Number.isFinite(value)) { skipped.push(`linha ${i + 1} (valor inválido)`); return; }
             if (!iso) { skipped.push(`linha ${i + 1} (data inválida: ${dateStr || 'vazia'})`); return; }
             append({
+                ...EMPTY_INSTALLMENT,
                 // Sem arredondar: o valor colado entra com todas as casas
                 baseValue:      formatBR(value),
                 baseDate:       toDisplayDate(iso),
                 description:    desc,
-                type:           'DEBITO',
-                deductionPoint: 'APOS_TUDO',
             });
             count++;
         });
@@ -807,7 +811,7 @@ export function CalculatorTab({ asset, onRefresh }: TabProps) {
                                             <Icon as={PiClipboardText} /> Colar
                                         </Button>
                                         <Button size="xs" variant="outline" colorPalette="brand" gap={1} type="button"
-                                            onClick={() => append({ baseValue: '', baseDate: '', description: '', type: 'DEBITO', deductionPoint: 'APOS_TUDO' })}>
+                                            onClick={() => append({ ...EMPTY_INSTALLMENT })}>
                                             <Icon as={PiPlus} /> Adicionar Parcela
                                         </Button>
                                     </HStack>
@@ -989,6 +993,28 @@ export function CalculatorTab({ asset, onRefresh }: TabProps) {
                                                             )} />
                                                         </Field.Root>
                                                     )}
+                                                    {isAbatimento && (
+                                                        <Box w="100%" role="group" aria-label={`Encargos do abatimento ${idx + 1}`}>
+                                                            <Text fontSize="xs" color="orange.300" mb={1}>Encargos sobre o abatimento</Text>
+                                                            <HStack gap={4} wrap="wrap">
+                                                                {ABATIMENTO_CHARGE_OPTIONS.map(opt => (
+                                                                    <Controller key={opt.key} name={`installments.${idx}.charges.${opt.key}`} control={control}
+                                                                        render={({ field: f }) => (
+                                                                            <Checkbox.Root checked={f.value ?? opt.key === 'correction'}
+                                                                                onCheckedChange={d => f.onChange(Boolean(d.checked))}
+                                                                                size="sm" colorPalette="orange">
+                                                                                <Checkbox.HiddenInput />
+                                                                                <Checkbox.Control />
+                                                                                <Checkbox.Label fontSize="sm">{opt.label}</Checkbox.Label>
+                                                                            </Checkbox.Root>
+                                                                        )} />
+                                                                ))}
+                                                            </HStack>
+                                                            <Text fontSize="xs" color="gray.500" mt={1}>
+                                                                Os juros e a multa usam as taxas deste cálculo, a partir da data do abatimento.
+                                                            </Text>
+                                                        </Box>
+                                                    )}
                                                 </Flex>
                                             </Box>
                                         );
@@ -1103,9 +1129,17 @@ export function CalculatorTab({ asset, onRefresh }: TabProps) {
                                                     {ab.nominalFloor && ' (valor original: inflação negativa no período, sem "Deflacionar")'}
                                                     {' · '}{DEDUCTION_POINT_OPTIONS.items.find(o => o.value === ab.deductionPoint)?.label}
                                                 </Text>
+                                                {ab.deductedValue !== undefined && ab.deductedValue !== ab.correctedValue && (
+                                                    <Text fontSize="xs" color="orange.400">
+                                                        Corrigido {formatBRL(ab.correctedValue)}
+                                                        {ab.moratoryInterest     ? ` + juros moratórios ${formatBRL(ab.moratoryInterest)}` : ''}
+                                                        {ab.compensatoryInterest ? ` + juros remuneratórios ${formatBRL(ab.compensatoryInterest)}` : ''}
+                                                        {ab.multaValue           ? ` + multa ${formatBRL(ab.multaValue)}` : ''}
+                                                    </Text>
+                                                )}
                                             </Box>
                                             <Text fontSize="sm" fontWeight="bold" color="orange.300">
-                                                − {formatBRL(ab.correctedValue)}
+                                                − {formatBRL(ab.deductedValue ?? ab.correctedValue)}
                                             </Text>
                                         </Flex>
                                     ))}

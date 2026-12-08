@@ -532,3 +532,56 @@ describe('CalculatorTab: campos numéricos só mudam digitando', () => {
         },
     );
 });
+
+describe('CalculatorTab: encargos do abatimento (D29)', () => {
+    const comAbatimento = (charges?: Record<string, boolean>) => ({
+        ...savedSingle(),
+        installments: [
+            { baseValue: 2000, baseDate: '2025-09-01T00:00:00.000Z', description: 'Parcela A' },
+            { baseValue: 100, baseDate: '2026-03-10T00:00:00.000Z', type: 'ABATIMENTO', deductionPoint: 'APOS_TUDO', ...(charges ? { charges } : {}) },
+        ],
+    });
+    const caixa = (name: string) => screen.getByRole('checkbox', { name });
+
+    it('abatimento salvo antes das caixas abre só com a correção marcada', () => {
+        api.params = comAbatimento();
+        render(tab());
+
+        expect(caixa('Correção monetária')).toBeChecked();
+        expect(caixa('Juros moratórios')).not.toBeChecked();
+        expect(caixa('Juros remuneratórios')).not.toBeChecked();
+        expect(caixa('Multa')).not.toBeChecked();
+    });
+
+    it('as caixas marcadas vão para a API só no abatimento', async () => {
+        api.params = comAbatimento();
+        render(tab());
+
+        await act(async () => { fireEvent.click(caixa('Juros moratórios')); });
+        await act(async () => { fireEvent.click(caixa('Multa')); });
+        await submit();
+
+        await waitFor(() => expect(axiosMock.post).toHaveBeenCalled());
+        expect(putBody().installments[0].charges).toBeUndefined();
+        expect(putBody().installments[1].charges).toEqual({ correction: true, moratory: true, compensatory: false, multa: true });
+    });
+
+    it('o resultado mostra o valor deduzido e de que ele é feito', async () => {
+        api.params = comAbatimento({ correction: true, moratory: true, compensatory: false, multa: false });
+        axiosMock.post.mockResolvedValue({ data: {
+            ...fakeResult,
+            abatimentoResults: [{
+                description: 'Depósito', baseDate: '2026-03-10T00:00:00.000Z', baseValue: 100, correctionFactor: 1.02,
+                correctedValue: 102, deductionPoint: 'APOS_TUDO', moratoryInterest: 4.08, compensatoryInterest: 0,
+                multaValue: 0, deductedValue: 106.08,
+            }],
+            abatimentoTotal: 106.08,
+        } });
+        render(tab());
+
+        await submit();
+
+        await waitFor(() => expect(screen.getByText(/Corrigido R\$\s102,00 \+ juros moratórios R\$\s4,08/)).toBeInTheDocument());
+        expect(screen.getAllByText(/− R\$\s106,08/).length).toBeGreaterThan(0);
+    });
+});
