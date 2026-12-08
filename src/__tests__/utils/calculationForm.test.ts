@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
     addMonthsISO, calculationError, compensatoryRateSummary, formatBR, MORATORY_MODES, newCalculationFrom, nextCalculationLabel, parseBR, parseDisplayDate,
     parseReferenceMonthInput, toDisplayDate, toDraft, toDrafts, toPayload, CalcDraft, InstallmentType, DEFAULT_ABATIMENTO_CHARGES,
+    NO_COMPENSATORY_INDEX,
 } from '@/utils/calculationForm';
 
 // Parâmetros fictícios de um processo com dois contratos, como a API devolve
@@ -318,5 +319,54 @@ describe('compensatoryRateSummary (histórico)', () => {
     it('sem juros, traço; log antigo sem retrato, null', () => {
         expect(compensatoryRateSummary({ compensatoryRate: 0 })).toBe('—');
         expect(compensatoryRateSummary(undefined)).toBeNull();
+    });
+});
+
+describe('juros remuneratórios: índice, capitalização e data final (D29)', () => {
+    it('cálculo antigo abre sem índice, com o índice capitalizado mês a mês e sem data final', () => {
+        expect(draftA()).toMatchObject({
+            compensatoryIndex: NO_COMPENSATORY_INDEX,
+            compensatoryIndexType: 'COMPOSTO',
+            compensatoryEndDate: '',
+        });
+        const result = toPayload(draftA());
+        expect(result.ok && result.payload).toMatchObject({
+            compensatoryIndex: null, compensatoryIndexType: 'COMPOSTO', compensatoryEndDate: null,
+        });
+    });
+
+    it('índice, capitalização e data final vão e voltam da API', () => {
+        const reopened = toDraft({
+            ...saved, compensatoryType: 'DIARIA', compensatoryIndex: 'SELIC', compensatoryIndexType: 'SIMPLES',
+            compensatoryEndDate: '2026-03-10T00:00:00.000Z',
+        }, 'Contrato A');
+        expect(reopened).toMatchObject({ compensatoryType: 'DIARIA', compensatoryIndex: 'SELIC', compensatoryEndDate: '10/03/2026' });
+
+        const result = toPayload(reopened);
+        expect(result.ok && result.payload).toMatchObject({
+            compensatoryType: 'DIARIA', compensatoryIndex: 'SELIC', compensatoryIndexType: 'SIMPLES', compensatoryEndDate: '2026-03-10',
+        });
+    });
+
+    it.each([
+        ['data final inválida', { compensatoryEndDate: '31/02/2026' }, 'fim dos juros remuneratórios: data inválida (31/02/2026).'],
+        ['data final no início', { compensatoryEndDate: '01/09/2025' }, 'o fim dos juros remuneratórios deve ser depois do início.'],
+        ['data final antes do início', { compensatoryEndDate: '15/08/2025' }, 'o fim dos juros remuneratórios deve ser depois do início.'],
+    ])('recusa %s antes de enviar', (_, overrides, error) => {
+        expect(toPayload({ ...draftA(), ...overrides })).toEqual({ ok: false, error });
+    });
+
+    it('o cálculo novo copia o índice, mas não a data final', () => {
+        const novo = newCalculationFrom({ ...draftA(), compensatoryIndex: 'CDI_MENSAL', compensatoryEndDate: '10/03/2026' }, 'Cálculo 2');
+        expect(novo).toMatchObject({ compensatoryIndex: 'CDI_MENSAL', compensatoryEndDate: '' });
+    });
+
+    it('o histórico mostra a capitalização, o índice e a data final', () => {
+        expect(compensatoryRateSummary({
+            compensatoryRate: 4, compensatoryRateUnit: 'AA', compensatoryType: 'ANUAL', compensatoryIndex: 'SELIC',
+            compensatoryEndDate: '2026-03-10T00:00:00.000Z',
+        })).toBe('4% a.a. cap. anual + SELIC até 10/03/2026');
+        expect(compensatoryRateSummary({ compensatoryRate: 0, compensatoryIndex: 'IPCA' })).toBe('IPCA');
+        expect(compensatoryRateSummary({ compensatoryRate: 1, compensatoryRateUnit: 'AM', compensatoryType: 'COMPOSTO', compensatoryIndex: null })).toBe('1% a.m.');
     });
 });
