@@ -18,9 +18,10 @@ import { Toaster, toaster } from '@/components/ui/toaster';
 import { useApi } from '@/hooks/useApi';
 import { CALCULATOR_INDEXES } from '@/utils/indexOptions';
 import {
-    addMonthsISO, calculationError, CalcDraft, CalculationPayload, compensatoryRateSummary, currentMonthISO, DeductionPoint, formatBR,
+    ABATIMENTO_CHARGE_OPTIONS, addMonthsISO, calculationError, CalcDraft, CalculationPayload, compensatoryRateSummary, currentMonthISO, DeductionPoint, formatBR,
+    COMPENSATORY_INDEX_OPTIONS, COMPENSATORY_INDEX_TYPE_OPTIONS, COMPENSATORY_TYPE_OPTIONS, NO_COMPENSATORY_INDEX,
     MORATORY_MODES, newCalculationFrom, nextCalculationLabel, parseBR, parseDisplayDate, parseReferenceMonthInput,
-    toDisplayDate, toDrafts, toPayload,
+    EMPTY_INSTALLMENT, toDisplayDate, toDrafts, toPayload,
 } from '@/utils/calculationForm';
 import { DetailedCreditAsset } from '@/app/processos/[legalOneId]/page';
 
@@ -32,6 +33,11 @@ const TYPE_OPTIONS = createListCollection({ items: [
     { label: 'Simples',  value: 'SIMPLES'  },
     { label: 'Composto', value: 'COMPOSTO' },
 ]});
+
+// Juros remuneratórios: a capitalização da taxa tem também o modo anual e o diário (como no Debit)
+const COMPENSATORY_TYPE_COLLECTION       = createListCollection({ items: COMPENSATORY_TYPE_OPTIONS });
+const COMPENSATORY_INDEX_COLLECTION      = createListCollection({ items: COMPENSATORY_INDEX_OPTIONS });
+const COMPENSATORY_INDEX_TYPE_COLLECTION = createListCollection({ items: COMPENSATORY_INDEX_TYPE_OPTIONS });
 
 const PERIOD_OPTIONS = createListCollection({ items: [
     { label: 'Mensal',      value: 'MENSAL'      },
@@ -113,9 +119,15 @@ interface AbatimentoResult {
     baseDate:         string;
     baseValue:        number;
     correctionFactor: number;
-    correctedValue:   number;
+    correctedValue:   number;    // só a correção
     deductionPoint:   DeductionPoint;
     nominalFloor?:    boolean;   // inflação negativa no período: ficou no valor original
+    // Desde os encargos do abatimento (D29); resultados antigos não trazem
+    charges?:              { correction: boolean; moratory: boolean; compensatory: boolean; multa: boolean };
+    moratoryInterest?:     number;
+    compensatoryInterest?: number;
+    multaValue?:           number;
+    deductedValue?:        number;  // o que sai do total: corrigido + encargos marcados
 }
 
 interface CustaResult {
@@ -216,6 +228,9 @@ export function CalculatorTab({ asset, onRefresh }: TabProps) {
             compensatoryRateUnit: 'AM',
             compensatoryType:     'SIMPLES',
             compensatoryStartDate: '',
+            compensatoryEndDate:   '',
+            compensatoryIndex:     NO_COMPENSATORY_INDEX,
+            compensatoryIndexType: 'COMPOSTO',
             multaPercentage:      '0',
             feesMode:             'PERCENTUAL',
             feesPercentage:       '10',
@@ -225,7 +240,7 @@ export function CalculatorTab({ asset, onRefresh }: TabProps) {
             feesOnMulta:          false,
             deflate:              false,
             referenceMonth:       '',
-            installments: [{ baseValue: '', baseDate: '', description: '', type: 'DEBITO', deductionPoint: 'APOS_TUDO' }],
+            installments: [{ ...EMPTY_INSTALLMENT }],
         },
     });
 
@@ -245,6 +260,7 @@ export function CalculatorTab({ asset, onRefresh }: TabProps) {
     const feesMode            = watch('feesMode');
     const moratoryRateUnit    = watch('moratoryRateUnit');
     const compensatoryRateUnit = watch('compensatoryRateUnit');
+    const compensatoryIndex    = watch('compensatoryIndex');
     const watchedInstallments = watch('installments');
     const activeLabel         = watch('label');
 
@@ -303,11 +319,10 @@ export function CalculatorTab({ asset, onRefresh }: TabProps) {
         const count = Math.max(1, Math.min(120, parseInt(bulkCount) || 1));
         for (let i = 0; i < count; i++) {
             append({
+                ...EMPTY_INSTALLMENT,
                 baseValue:      bulkValue,
                 baseDate:       toDisplayDate(addMonthsISO(isoStart, i * step)),
                 description:    bulkDesc ? `${bulkDesc} ${i + 1}` : '',
-                type:           'DEBITO',
-                deductionPoint: 'APOS_TUDO',
             });
         }
         toaster.create({ title: `${count} parcela(s) adicionada(s).`, type: 'success' });
@@ -333,12 +348,11 @@ export function CalculatorTab({ asset, onRefresh }: TabProps) {
             if (parts.length < 2 || !Number.isFinite(value)) { skipped.push(`linha ${i + 1} (valor inválido)`); return; }
             if (!iso) { skipped.push(`linha ${i + 1} (data inválida: ${dateStr || 'vazia'})`); return; }
             append({
+                ...EMPTY_INSTALLMENT,
                 // Sem arredondar: o valor colado entra com todas as casas
                 baseValue:      formatBR(value),
                 baseDate:       toDisplayDate(iso),
                 description:    desc,
-                type:           'DEBITO',
-                deductionPoint: 'APOS_TUDO',
             });
             count++;
         });
@@ -696,18 +710,47 @@ export function CalculatorTab({ asset, onRefresh }: TabProps) {
                                         <Field.Label fontSize="sm">Unidade</Field.Label>
                                         {rateUnitToggle('compensatoryRateUnit')}
                                     </Field.Root>
-                                    <Field.Root flex={1} minW="140px">
-                                        <Field.Label fontSize="sm">Tipo</Field.Label>
-                                        {smSelect('compensatoryType', TYPE_OPTIONS)}
+                                    <Field.Root flex={1} minW="160px">
+                                        <Field.Label fontSize="sm">Capitalização da taxa</Field.Label>
+                                        {smSelect('compensatoryType', COMPENSATORY_TYPE_COLLECTION)}
                                     </Field.Root>
                                 </HStack>
-                                <Field.Root>
-                                    <Field.Label fontSize="sm" color="gray.400">
-                                        Calcular a partir de{' '}
-                                        <Text as="span" color="gray.500" fontSize="xs">(vazio = data base de cada parcela)</Text>
-                                    </Field.Label>
-                                    <MaskedDateInput fieldName="compensatoryStartDate" control={control} size="sm" bg="gray.900" borderColor="gray.600" />
-                                </Field.Root>
+                                <HStack gap={4} wrap="wrap" mb={3} align="flex-end">
+                                    <Field.Root flex={1} minW="160px">
+                                        <Field.Label fontSize="sm">
+                                            Índice somado à taxa{' '}
+                                            <Text as="span" color="gray.500" fontSize="xs">(ex.: 4% a.a. + SELIC)</Text>
+                                        </Field.Label>
+                                        {smSelect('compensatoryIndex', COMPENSATORY_INDEX_COLLECTION)}
+                                    </Field.Root>
+                                    {compensatoryIndex && compensatoryIndex !== NO_COMPENSATORY_INDEX && (
+                                        <Field.Root flex={1} minW="160px">
+                                            <Field.Label fontSize="sm">Capitalização do índice</Field.Label>
+                                            {smSelect('compensatoryIndexType', COMPENSATORY_INDEX_TYPE_COLLECTION)}
+                                        </Field.Root>
+                                    )}
+                                </HStack>
+                                <HStack gap={4} wrap="wrap" align="flex-end">
+                                    <Field.Root flex={1} minW="180px">
+                                        <Field.Label fontSize="sm" color="gray.400">
+                                            Calcular a partir de{' '}
+                                            <Text as="span" color="gray.500" fontSize="xs">(vazio = data base de cada parcela)</Text>
+                                        </Field.Label>
+                                        <MaskedDateInput fieldName="compensatoryStartDate" control={control} size="sm" bg="gray.900" borderColor="gray.600" />
+                                    </Field.Root>
+                                    <Field.Root flex={1} minW="180px">
+                                        <Field.Label fontSize="sm" color="gray.400">
+                                            Até{' '}
+                                            <Text as="span" color="gray.500" fontSize="xs">(vazio = até a data do cálculo)</Text>
+                                        </Field.Label>
+                                        <MaskedDateInput fieldName="compensatoryEndDate" control={control} size="sm" bg="gray.900" borderColor="gray.600" />
+                                    </Field.Root>
+                                </HStack>
+                                {compensatoryIndex && compensatoryIndex !== NO_COMPENSATORY_INDEX && (
+                                    <Text fontSize="xs" color="gray.500" mt={2}>
+                                        O índice entra mês a mês, do mês de início ao anterior ao de referência (ou ao mês da data final), sobre o valor corrigido.
+                                    </Text>
+                                )}
                             </Box>
 
                             {/* Honorários e Multa — Feature 3: valor fixo */}
@@ -807,7 +850,7 @@ export function CalculatorTab({ asset, onRefresh }: TabProps) {
                                             <Icon as={PiClipboardText} /> Colar
                                         </Button>
                                         <Button size="xs" variant="outline" colorPalette="brand" gap={1} type="button"
-                                            onClick={() => append({ baseValue: '', baseDate: '', description: '', type: 'DEBITO', deductionPoint: 'APOS_TUDO' })}>
+                                            onClick={() => append({ ...EMPTY_INSTALLMENT })}>
                                             <Icon as={PiPlus} /> Adicionar Parcela
                                         </Button>
                                     </HStack>
@@ -989,6 +1032,28 @@ export function CalculatorTab({ asset, onRefresh }: TabProps) {
                                                             )} />
                                                         </Field.Root>
                                                     )}
+                                                    {isAbatimento && (
+                                                        <Box w="100%" role="group" aria-label={`Encargos do abatimento ${idx + 1}`}>
+                                                            <Text fontSize="xs" color="orange.300" mb={1}>Encargos sobre o abatimento</Text>
+                                                            <HStack gap={4} wrap="wrap">
+                                                                {ABATIMENTO_CHARGE_OPTIONS.map(opt => (
+                                                                    <Controller key={opt.key} name={`installments.${idx}.charges.${opt.key}`} control={control}
+                                                                        render={({ field: f }) => (
+                                                                            <Checkbox.Root checked={f.value ?? opt.key === 'correction'}
+                                                                                onCheckedChange={d => f.onChange(Boolean(d.checked))}
+                                                                                size="sm" colorPalette="orange">
+                                                                                <Checkbox.HiddenInput />
+                                                                                <Checkbox.Control />
+                                                                                <Checkbox.Label fontSize="sm">{opt.label}</Checkbox.Label>
+                                                                            </Checkbox.Root>
+                                                                        )} />
+                                                                ))}
+                                                            </HStack>
+                                                            <Text fontSize="xs" color="gray.500" mt={1}>
+                                                                Os juros e a multa usam as taxas deste cálculo, a partir da data do abatimento.
+                                                            </Text>
+                                                        </Box>
+                                                    )}
                                                 </Flex>
                                             </Box>
                                         );
@@ -1103,9 +1168,17 @@ export function CalculatorTab({ asset, onRefresh }: TabProps) {
                                                     {ab.nominalFloor && ' (valor original: inflação negativa no período, sem "Deflacionar")'}
                                                     {' · '}{DEDUCTION_POINT_OPTIONS.items.find(o => o.value === ab.deductionPoint)?.label}
                                                 </Text>
+                                                {ab.deductedValue !== undefined && ab.deductedValue !== ab.correctedValue && (
+                                                    <Text fontSize="xs" color="orange.400">
+                                                        Corrigido {formatBRL(ab.correctedValue)}
+                                                        {ab.moratoryInterest     ? ` + juros moratórios ${formatBRL(ab.moratoryInterest)}` : ''}
+                                                        {ab.compensatoryInterest ? ` + juros remuneratórios ${formatBRL(ab.compensatoryInterest)}` : ''}
+                                                        {ab.multaValue           ? ` + multa ${formatBRL(ab.multaValue)}` : ''}
+                                                    </Text>
+                                                )}
                                             </Box>
                                             <Text fontSize="sm" fontWeight="bold" color="orange.300">
-                                                − {formatBRL(ab.correctedValue)}
+                                                − {formatBRL(ab.deductedValue ?? ab.correctedValue)}
                                             </Text>
                                         </Flex>
                                     ))}

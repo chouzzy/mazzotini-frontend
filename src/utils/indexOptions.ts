@@ -6,7 +6,8 @@
  *   cadastro de processo). Os valores são os nomes das séries no `IndexSeries` do backend.
  * - `updateIndexType`, do próprio processo. No cadastro ele recebe o mesmo índice da
  *   calculadora. Processos antigos podem ter os valores da correção mensal antiga
- *   (SELIC, IPCA, CDI e IGP-M), o job do dia 1 que lê esse campo.
+ *   (SELIC, IPCA, CDI e IGP-M), o job do dia 1 que lê esse campo. SELIC e IPCA existem
+ *   nos dois com o mesmo valor.
  */
 
 export interface IndexOption {
@@ -25,14 +26,14 @@ export const CALCULATOR_INDEXES: IndexOption[] = [
     { label: 'INPC',                              value: 'INPC'          },
     { label: 'IPCA',                              value: 'IPCA'          },
     { label: 'IGP-M',                             value: 'IGP_M'         },
+    { label: 'SELIC',                             value: 'SELIC'         },
     { label: 'CDI Acumulado Mensal',              value: 'CDI_MENSAL'    },
     { label: 'CDI Diária',                        value: 'CDI_DIARIA'    },
     { label: 'Não atualizar (fixo)',              value: NAO_ATUALIZAR   },
 ];
 
-// Valores da correção mensal antiga que não existem na calculadora (o IPCA existe nas duas)
+// Valores da correção mensal antiga que não existem na calculadora (SELIC e IPCA existem nas duas)
 const LEGACY_UPDATE_INDEX_TYPES: IndexOption[] = [
-    { label: 'SELIC (correção antiga)', value: 'SELIC' },
     { label: 'CDI (correção antiga)',   value: 'CDI'   },
     { label: 'IGP-M (correção antiga)', value: 'IGP-M' },
 ];

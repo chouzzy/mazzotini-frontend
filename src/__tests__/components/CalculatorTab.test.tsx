@@ -63,7 +63,7 @@ const tab = () => (
 
 const btn = (name: RegExp | string) => screen.getByRole('button', { name });
 const valueInputs = () => screen.getAllByPlaceholderText('1.150.972,30') as HTMLInputElement[];
-// Ordem das datas: início dos juros moratórios, início dos remuneratórios e as parcelas
+// Ordem das datas: início dos juros moratórios, início e fim dos remuneratórios e as parcelas
 const dateInputs = () => screen.getAllByPlaceholderText('DD/MM/AAAA') as HTMLInputElement[];
 const labelInput = () => screen.queryByPlaceholderText('Ex: Contrato 1') as HTMLInputElement | null;
 const type = (el: HTMLInputElement, value: string) => fireEvent.change(el, { target: { value } });
@@ -109,6 +109,7 @@ describe('CalculatorTab: vários cálculos no mesmo processo', () => {
         expect(valueInputs()[0].value).toBe('');
         expect(dateInputs()[0].value).toBe('');
         expect(dateInputs()[1].value).toBe('');
+        expect(dateInputs()[2].value).toBe('');
         expect((screen.getByPlaceholderText('0,00') as HTMLInputElement).value).toBe('');
         expect(toastTitles()).toContain('Cálculo adicionado. Confira os honorários, as datas de início dos juros e as parcelas.');
     });
@@ -121,7 +122,7 @@ describe('CalculatorTab: vários cálculos no mesmo processo', () => {
         fireEvent.click(btn(/Adicionar cálculo/));
         type(labelInput()!, 'Contrato B');
         type(valueInputs()[0], '150.000');
-        type(dateInputs()[2], '15/11/2025');
+        type(dateInputs()[3], '15/11/2025');
         fireEvent.click(btn('Cálculo 1'));
         expect(valueInputs()[0].value).toBe('3.000,00');
         fireEvent.click(btn('Contrato B'));
@@ -146,7 +147,7 @@ describe('CalculatorTab: vários cálculos no mesmo processo', () => {
 
         fireEvent.click(btn(/Adicionar cálculo/));
         type(valueInputs()[0], '700,00');
-        type(dateInputs()[2], '15/13/2025');
+        type(dateInputs()[3], '15/13/2025');
         fireEvent.click(btn('Cálculo 1'));
         await submit();
 
@@ -194,10 +195,10 @@ describe('CalculatorTab: vários cálculos no mesmo processo', () => {
         const view = render(tab());
 
         type(valueInputs()[0], '2.000,00');
-        type(dateInputs()[2], '01/09/2025');
+        type(dateInputs()[3], '01/09/2025');
         fireEvent.click(btn(/Adicionar cálculo/));
         type(valueInputs()[0], '700,00');
-        type(dateInputs()[2], '15/11/2025');
+        type(dateInputs()[3], '15/11/2025');
         await submit();
         await waitFor(() => expect(axiosMock.post).toHaveBeenCalled());
 
@@ -216,7 +217,7 @@ describe('CalculatorTab: vários cálculos no mesmo processo', () => {
 
         fireEvent.click(btn(/Adicionar cálculo/));
         type(valueInputs()[0], '700,00');
-        type(dateInputs()[2], '15/11/2025');
+        type(dateInputs()[3], '15/11/2025');
         await submit();
 
         await waitFor(() => expect(toastTitles()).toContain(
@@ -314,7 +315,7 @@ describe('CalculatorTab: custas e despesas', () => {
         expect(screen.getAllByRole('button', { name: 'Custa ou despesa' })[1]).toHaveAttribute('aria-pressed', 'true');
         expect(screen.getAllByRole('button', { name: 'Débito' })[1]).toHaveAttribute('aria-pressed', 'false');
         type(valueInputs()[1], '350,00');
-        type(dateInputs()[3], '05/10/2025');
+        type(dateInputs()[4], '05/10/2025');
 
         await submit();
 
@@ -531,4 +532,116 @@ describe('CalculatorTab: campos numéricos só mudam digitando', () => {
             expect(document.activeElement).not.toBe(field);
         },
     );
+});
+
+describe('CalculatorTab: encargos do abatimento (D29)', () => {
+    const comAbatimento = (charges?: Record<string, boolean>) => ({
+        ...savedSingle(),
+        installments: [
+            { baseValue: 2000, baseDate: '2025-09-01T00:00:00.000Z', description: 'Parcela A' },
+            { baseValue: 100, baseDate: '2026-03-10T00:00:00.000Z', type: 'ABATIMENTO', deductionPoint: 'APOS_TUDO', ...(charges ? { charges } : {}) },
+        ],
+    });
+    const caixa = (name: string) => screen.getByRole('checkbox', { name });
+
+    it('abatimento salvo antes das caixas abre só com a correção marcada', () => {
+        api.params = comAbatimento();
+        render(tab());
+
+        expect(caixa('Correção monetária')).toBeChecked();
+        expect(caixa('Juros moratórios')).not.toBeChecked();
+        expect(caixa('Juros remuneratórios')).not.toBeChecked();
+        expect(caixa('Multa')).not.toBeChecked();
+    });
+
+    it('as caixas marcadas vão para a API só no abatimento', async () => {
+        api.params = comAbatimento();
+        render(tab());
+
+        await act(async () => { fireEvent.click(caixa('Juros moratórios')); });
+        await act(async () => { fireEvent.click(caixa('Multa')); });
+        await submit();
+
+        await waitFor(() => expect(axiosMock.post).toHaveBeenCalled());
+        expect(putBody().installments[0].charges).toBeUndefined();
+        expect(putBody().installments[1].charges).toEqual({ correction: true, moratory: true, compensatory: false, multa: true });
+    });
+
+    it('o resultado mostra o valor deduzido e de que ele é feito', async () => {
+        api.params = comAbatimento({ correction: true, moratory: true, compensatory: false, multa: false });
+        axiosMock.post.mockResolvedValue({ data: {
+            ...fakeResult,
+            abatimentoResults: [{
+                description: 'Depósito', baseDate: '2026-03-10T00:00:00.000Z', baseValue: 100, correctionFactor: 1.02,
+                correctedValue: 102, deductionPoint: 'APOS_TUDO', moratoryInterest: 4.08, compensatoryInterest: 0,
+                multaValue: 0, deductedValue: 106.08,
+            }],
+            abatimentoTotal: 106.08,
+        } });
+        render(tab());
+
+        await submit();
+
+        await waitFor(() => expect(screen.getByText(/Corrigido R\$\s102,00 \+ juros moratórios R\$\s4,08/)).toBeInTheDocument());
+        expect(screen.getAllByText(/− R\$\s106,08/).length).toBeGreaterThan(0);
+    });
+});
+
+describe('CalculatorTab: juros remuneratórios com índice e capitalização (D29)', () => {
+    const selectTrigger = (label: string) =>
+        screen.getByText(label).closest('[data-scope="field"][data-part="root"]')!.querySelector('[data-part="trigger"]') as HTMLElement;
+    const choose = async (label: string, option: RegExp) => {
+        await act(async () => { fireEvent.click(selectTrigger(label)); });
+        const item = screen.getAllByRole('option').find(o => option.test(o.textContent ?? ''))!;
+        await act(async () => { fireEvent.click(item); });
+    };
+
+    it('sem índice, a capitalização do índice fica escondida e o cálculo vai como antes', async () => {
+        api.params = savedSingle();
+        render(tab());
+
+        expect(screen.queryByText('Capitalização do índice')).toBeNull();
+        await submit();
+
+        await waitFor(() => expect(axiosMock.post).toHaveBeenCalled());
+        expect(putBody()).toMatchObject({
+            compensatoryType: 'SIMPLES', compensatoryIndex: null, compensatoryIndexType: 'COMPOSTO', compensatoryEndDate: null,
+        });
+    });
+
+    it('escolhe a capitalização diária, a SELIC somada à taxa e a data final, e envia', async () => {
+        api.params = savedSingle();
+        render(tab());
+
+        await choose('Capitalização da taxa', /Composto diário/);
+        await choose('Índice somado à taxa', /^SELIC$/);
+        expect(screen.getByText('Capitalização do índice')).toBeInTheDocument();
+        await choose('Capitalização do índice', /Simples/);
+        type(dateInputs()[2], '10/03/2026');
+        await submit();
+
+        await waitFor(() => expect(axiosMock.post).toHaveBeenCalled());
+        expect(putBody()).toMatchObject({
+            compensatoryType: 'DIARIA', compensatoryIndex: 'SELIC', compensatoryIndexType: 'SIMPLES', compensatoryEndDate: '2026-03-10',
+        });
+    });
+
+    it('data final antes do início: avisa e não salva', async () => {
+        api.params = savedSingle();
+        render(tab());
+
+        type(dateInputs()[2], '15/08/2025');
+        await submit();
+
+        expect(axiosMock.put).not.toHaveBeenCalled();
+        expect(toastTitles()).toContain('O fim dos juros remuneratórios deve ser depois do início.');
+    });
+
+    it('reabre um cálculo salvo com o índice e a data final', () => {
+        api.params = { ...savedSingle(), compensatoryIndex: 'CDI_MENSAL', compensatoryEndDate: '2026-03-10T00:00:00.000Z' };
+        render(tab());
+
+        expect(dateInputs()[2].value).toBe('10/03/2026');
+        expect(screen.getByText('Capitalização do índice')).toBeInTheDocument();
+    });
 });
