@@ -24,6 +24,10 @@ export const STAGING_CATEGORIES = [
     { value: 'NOTA_FISCAL',           label: 'Nota Fiscal',              desc: 'NF referente à operação' },
 ];
 
+// Os mesmos limites do backend (envios do usuário)
+const STAGING_MAX_BYTES = 20 * 1024 * 1024;
+const STAGING_ACCEPT = '.pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,application/pdf,image/jpeg,image/png,image/webp,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
 // Categorias visíveis para o cliente — o restante é enviado pelo admin
 const CLIENT_UPLOAD_CATEGORIES = ['COMPROVANTE'];
 
@@ -45,6 +49,12 @@ export function StagingDocumentsSection() {
     const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (!file || !pendingCategory) return;
+        if (file.size > STAGING_MAX_BYTES) {
+            toaster.create({ title: 'Arquivo muito grande.', description: 'O tamanho máximo é 20 MB.', type: 'error' });
+            e.target.value = '';
+            setPendingCategory('');
+            return;
+        }
         try {
             const token = await getAccessTokenSilently({ authorizationParams: { audience: process.env.NEXT_PUBLIC_API_AUDIENCE! } });
             const form = new FormData();
@@ -55,8 +65,12 @@ export function StagingDocumentsSection() {
             });
             toaster.create({ title: `Documento enviado em "${CATEGORY_LABEL_MAP[pendingCategory]}"!`, type: 'success' });
             mutate();
-        } catch {
-            toaster.create({ title: 'Erro ao enviar documento.', type: 'error' });
+        } catch (error: any) {
+            toaster.create({
+                title: 'Erro ao enviar documento.',
+                description: error?.response?.data?.error || 'Tente novamente.',
+                type: 'error',
+            });
         }
         e.target.value = '';
         setPendingCategory('');
@@ -86,7 +100,11 @@ export function StagingDocumentsSection() {
                 Após o envio, a equipe Mazzotini irá vinculá-los ao seu processo.
             </Text>
 
-            <input ref={inputRef} type="file" style={{ display: 'none' }} onChange={handleUpload} />
+            <Text fontSize="xs" color="gray.500" mb={4}>
+                Formatos aceitos: PDF, JPG, PNG, WEBP, DOC e DOCX, até 20 MB por arquivo.
+            </Text>
+
+            <input ref={inputRef} type="file" accept={STAGING_ACCEPT} style={{ display: 'none' }} onChange={handleUpload} />
 
             <SimpleGrid columns={{ base: 1, md: 2 }} gap={3} mb={6}>
                 {STAGING_CATEGORIES.filter(cat => CLIENT_UPLOAD_CATEGORIES.includes(cat.value)).map(cat => {
