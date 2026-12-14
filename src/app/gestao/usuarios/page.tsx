@@ -10,7 +10,7 @@ import { useApi } from '@/hooks/useApi';
 import { Pagination } from '@/components/ui/Pagination';
 import { 
     PiWarningCircle, PiPencilSimple, PiUserPlus, PiUserCircleCheck, PiArrowRight, 
-    PiCaretLeftBold, PiCaretRightBold, PiUserCircleMinus, PiDownloadSimple
+    PiCaretLeftBold, PiCaretRightBold, PiDownloadSimple
 } from 'react-icons/pi';
 import { EmptyState } from '@/app/components/dashboard/EmptyState';
 import { AuthenticationGuard } from '@/app/components/auth/AuthenticationGuard';
@@ -37,6 +37,7 @@ interface UserManagementInfo {
     approvedAt?: string | null;
     approvedByName?: string | null;
     createdAt?: string | null;
+    isImported?: boolean;
 }
 
 interface PaginatedUsersResponse {
@@ -68,6 +69,17 @@ const statusOptions = createListCollection({
     ]
 });
 
+// Cadastros importados do Legal One (sem conta no portal) ficam fora da lista por padrão.
+const importedOptions = createListCollection({
+    items: [
+        { label: "Com conta no portal", value: "hide" },
+        { label: "Importados do Legal One", value: "only" },
+        { label: "Todos", value: "all" },
+    ]
+});
+
+const isImportedUser = (u: UserManagementInfo) => u.isImported ?? u.email.includes('placeholder');
+
 const RoleGuard = ({ children }: { children: React.ReactNode }) => {
     const { user } = useAuth0();
     const roles = user?.['https://mazzotini.awer.co/roles'] || [];
@@ -90,7 +102,7 @@ export default function UserManagementPage() {
     const [debouncedSearch, setDebouncedSearch] = useState("");
     const [filterRole, setFilterRole] = useState("ALL");
     const [filterStatus, setFilterStatus] = useState("ALL");
-    const [filterOnlyShadow, setFilterOnlyShadow] = useState(false);
+    const [filterImported, setFilterImported] = useState("hide");
     const [isExporting, setIsExporting] = useState(false);
     const [associateQuery, setAssociateQuery] = useState("");
     const [debouncedAssociate, setDebouncedAssociate] = useState("");
@@ -118,7 +130,7 @@ export default function UserManagementPage() {
     const approvedToParam   = approvedTo   ? `&approvedTo=${approvedTo}`     : '';
 
     const { data, isLoading, error, mutate } = useApi<PaginatedUsersResponse>(
-        `/api/management/users?page=${page}&limit=${limit}&search=${encodeURIComponent(debouncedSearch)}&role=${filterRole}&status=${filterStatus}&placeholder=${filterOnlyShadow}&associateSearch=${encodeURIComponent(debouncedAssociate)}${approvedFromParam}${approvedToParam}`
+        `/api/management/users?page=${page}&limit=${limit}&search=${encodeURIComponent(debouncedSearch)}&role=${filterRole}&status=${filterStatus}&imported=${filterImported}&associateSearch=${encodeURIComponent(debouncedAssociate)}${approvedFromParam}${approvedToParam}`
     );
     const { data: pendingUsers, isLoading: isLoadingPending } = useApi<UserProfile[]>('/api/management/pending-users');
 
@@ -172,7 +184,7 @@ export default function UserManagementPage() {
             });
 
             const response = await fetch(
-                `${process.env.NEXT_PUBLIC_API_BASE_URL}/api/management/users?page=1&limit=500&search=${encodeURIComponent(debouncedSearch)}&role=${filterRole}&status=${filterStatus}&placeholder=${filterOnlyShadow}&associateSearch=${encodeURIComponent(debouncedAssociate)}${approvedFromParam}${approvedToParam}`,
+                `${process.env.NEXT_PUBLIC_API_BASE_URL}/api/management/users?page=1&limit=500&search=${encodeURIComponent(debouncedSearch)}&role=${filterRole}&status=${filterStatus}&imported=${filterImported}&associateSearch=${encodeURIComponent(debouncedAssociate)}${approvedFromParam}${approvedToParam}`,
                 { headers: { Authorization: `Bearer ${token}` } }
             );
             
@@ -191,7 +203,7 @@ export default function UserManagementPage() {
                 `"${u.approvedAt ? new Date(u.approvedAt).toLocaleDateString('pt-BR') : '-'}"`,
                 `"${u.approvedByName || '-'}"`,
                 `"${u.status === 'ACTIVE' ? 'Ativo' : u.status === 'PENDING_REVIEW' ? 'Pendente Revisão' : 'Pendente Cadastro'}"`,
-                `"${u.email.includes('placeholder') ? 'Importado' : (u.lastLogin ? new Date(u.lastLogin).toLocaleDateString('pt-BR') : 'Nunca')}"`
+                `"${isImportedUser(u) ? 'Importado' : (u.lastLogin ? new Date(u.lastLogin).toLocaleDateString('pt-BR') : 'Nunca')}"`
             ]);
 
             // \uFEFF é o BOM (Byte Order Mark) que garante que o Excel reconheça acentos (UTF-8)
@@ -323,17 +335,15 @@ export default function UserManagementPage() {
                                     </Select.Root>
                                 </Field.Root>
                             </Box>
+                            <Box w={{ base: "100%", md: "220px" }}>
+                                <Field.Root><Field.Label fontSize="sm" color="gray.400">Cadastros</Field.Label>
+                                    <Select.Root collection={importedOptions} value={[filterImported]} onValueChange={(d) => { setFilterImported(d.value[0]); setPage(1); }}>
+                                        <Select.Control><Select.Trigger bgColor="gray.800" aria-label="Cadastros"><Select.ValueText /></Select.Trigger></Select.Control>
+                                        <Portal><Select.Positioner><Select.Content bg="gray.800">{importedOptions.items.map(i => <Select.Item key={i.value} item={i}>{i.label}</Select.Item>)}</Select.Content></Select.Positioner></Portal>
+                                    </Select.Root>
+                                </Field.Root>
+                            </Box>
                             <Flex gap={2} ml="auto" wrap="wrap" align="flex-end">
-                                <Button
-                                    variant={filterOnlyShadow ? "solid" : "outline"}
-                                    colorPalette={filterOnlyShadow ? "yellow" : "gray"}
-                                    onClick={() => { setFilterOnlyShadow(!filterOnlyShadow); setPage(1); }}
-                                    gap={2} h="40px"
-                                    _hover={{ bg: filterOnlyShadow ? "yellow.600" : "gray.700" }}
-                                >
-                                    <Icon as={PiUserCircleMinus} />
-                                    {filterOnlyShadow ? "Ver Todos" : "Filtrar @mazzotini.placeholder"}
-                                </Button>
                                 <Button
                                     variant="solid" colorPalette="green"
                                     onClick={handleExportExcel}
@@ -453,7 +463,7 @@ export default function UserManagementPage() {
                                                 </Table.Cell>
                                                 <Table.Cell px={{ base: 2, md: 4 }} py={{ base: 3, md: 4 }}><Badge colorPalette={u.status === 'ACTIVE' ? 'green' : 'yellow'}>{u.status === 'ACTIVE' ? 'Ativo' : 'Pendente'}</Badge></Table.Cell>
                                                 <Table.Cell px={{ base: 2, md: 4 }} py={{ base: 3, md: 4 }}>
-                                                    {u.email.includes('placeholder') ? (
+                                                    {isImportedUser(u) ? (
                                                         <Badge variant="outline" colorPalette="orange">Importado</Badge>
                                                     ) : (
                                                         u.lastLogin ? new Date(u.lastLogin).toLocaleDateString('pt-BR') : 'Nunca'

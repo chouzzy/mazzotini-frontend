@@ -312,3 +312,57 @@ describe('Editar Usuário: indicação × associado dos processos', () => {
         });
     });
 });
+
+describe('Editar Usuário: cadastro importado do Legal One', () => {
+    // Cadastro fictício importado, sem conta no portal e sem indicação
+    const imported = () => ({
+        ...client(), auth0UserId: 'legalone|import|123', email: 'importado@mazzotini.placeholder',
+        cpfOrCnpj: null, cellPhone: null, referredById: null,
+    });
+    const chooseImported = async (label: string) => {
+        await click(screen.getByLabelText('Associado do cadastro importado'));
+        await click(screen.getByRole('option', { name: label }));
+    };
+
+    it('mostra o card do importado e esconde a segurança da conta', () => {
+        api.user = imported();
+        page();
+        expect(screen.getByText('Cadastro importado do Legal One')).toBeInTheDocument();
+        expect(screen.queryByText('Segurança da Conta')).not.toBeInTheDocument();
+    });
+
+    it('cliente com conta no portal não vê o card do importado', () => {
+        api.user = { ...client(), auth0UserId: 'auth0|abc' };
+        page();
+        expect(screen.queryByText('Cadastro importado do Legal One')).not.toBeInTheDocument();
+        expect(screen.getByText('Segurança da Conta')).toBeInTheDocument();
+    });
+
+    it('salvar o associado e levar: manda o associado e os processos mostrados', async () => {
+        api.user = imported();
+        axiosMock.post.mockResolvedValue({ data: { investmentsUpdated: 2 } });
+        page();
+
+        await chooseImported('002 — Associado B');
+        await click(btn(/Salvar associado/));
+        await click(await screen.findByRole('button', { name: 'Levar para os processos' }));
+
+        await waitFor(() => expect(axiosMock.post).toHaveBeenCalledTimes(1));
+        expect(axiosMock.post.mock.calls[0][0]).toMatch(/\/api\/management\/users\/cliente-1\/apply-referral$/);
+        expect(axiosMock.post.mock.calls[0][1]).toEqual({ associateId: 'associado-b', investmentIds: ['inv-1', 'inv-2'] });
+        expect(axiosMock.patch).not.toHaveBeenCalled();
+        await waitFor(() => expect(api.mutateUser).toHaveBeenCalled());
+    });
+
+    it('"Só a indicação" grava o associado sem mexer nos processos', async () => {
+        api.user = imported();
+        page();
+
+        await chooseImported('002 — Associado B');
+        await click(btn(/Salvar associado/));
+        await click(await screen.findByRole('button', { name: 'Só a indicação' }));
+
+        await waitFor(() => expect(axiosMock.post).toHaveBeenCalledTimes(1));
+        expect(axiosMock.post.mock.calls[0][1]).toEqual({ associateId: 'associado-b', investmentIds: [] });
+    });
+});
