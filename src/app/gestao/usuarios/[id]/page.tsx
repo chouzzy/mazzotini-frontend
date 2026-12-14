@@ -70,6 +70,8 @@ interface Associate { value: string; label: string; }
 interface ReferralPrompt {
     mode: 'save' | 'apply';
     data?: UserFormData;
+    /** Cadastro importado do Legal One: o associado escolhido no card, gravado sem o formulário. */
+    importedAssociateId?: string;
     associateName: string;
     processes: ProcessToMove[];
 }
@@ -420,6 +422,8 @@ export default function EditUserPage() {
     const [referralPrompt, setReferralPrompt] = useState<ReferralPrompt | null>(null);
     const [isReferralOpen, setIsReferralOpen] = useState(false);
     const [isApplyingReferral, setIsApplyingReferral] = useState(false);
+    // Cadastro importado do Legal One: associado escolhido no card próprio
+    const [importedAssociate, setImportedAssociate] = useState<string>('');
     // Muda depois de enviar os anexos, para o campo de arquivos voltar vazio
     const [uploadFieldKey, setUploadFieldKey] = useState(0);
     const router = useRouter();
@@ -490,6 +494,14 @@ export default function EditUserPage() {
     const processesOutside = savedReferral && formReferral === savedReferral.value
         ? processesNotWith(savedReferral.value, userData?.investments ?? [])
         : [];
+
+    // Cadastro importado do Legal One (sem conta no portal): não tem CPF, telefone nem endereço
+    // completos, então o formulário não salva. O associado é escolhido num card próprio, vai para
+    // os processos agora e passa para a conta quando o cliente se cadastrar (na aprovação, pelo CPF)
+    const isImported = typeof userData?.auth0UserId === 'string' && userData.auth0UserId.startsWith('legalone|import|');
+    useEffect(() => {
+        if (isImported) setImportedAssociate(userData?.referredById ?? '');
+    }, [isImported, userData?.referredById]);
 
     const openReferralPrompt = (prompt: ReferralPrompt) => {
         setReferralPrompt(prompt);
@@ -675,6 +687,45 @@ export default function EditUserPage() {
         }
     };
 
+    /** Cadastro importado: grava o associado escolhido no card e, com `processes`, leva para esses processos. */
+    const saveImportedAssociate = async (associateId: string, associateName: string, processes: ProcessToMove[]) => {
+        setIsApplyingReferral(true);
+        try {
+            const token = await getAccessTokenSilently({ authorizationParams: { audience: process.env.NEXT_PUBLIC_API_AUDIENCE! } });
+            const res = await axios.post(
+                `${process.env.NEXT_PUBLIC_API_BASE_URL}/api/management/users/${userId}/apply-referral`,
+                { associateId, investmentIds: processes.map(p => p.investmentId) },
+                { headers: { Authorization: `Bearer ${token}` } },
+            );
+            mutateUser();
+            toaster.create(processes.length > 0
+                ? referralOutcome('save', associateName, processes.length, res.data?.investmentsUpdated)
+                : { title: 'Associado salvo', description: `${associateName} fica como associado deste cadastro.`, type: 'success' });
+        } catch (error: any) {
+            console.error("Erro ao salvar o associado do cadastro importado:", error);
+            toaster.create({
+                title: "O associado não foi salvo",
+                description: error.response?.status === 404
+                    ? "O servidor ainda não tem essa opção."
+                    : error.response?.data?.error || "Erro desconhecido",
+                type: "error",
+            });
+        } finally {
+            setIsApplyingReferral(false);
+        }
+    };
+
+    const onSaveImportedAssociate = () => {
+        if (!importedAssociate) return;
+        const associateName = associateOptions.find(a => a.value === importedAssociate)?.label ?? 'o associado escolhido';
+        const processes = processesNotWith(importedAssociate, userData?.investments ?? []);
+        if (processes.length > 0) {
+            openReferralPrompt({ mode: 'save', importedAssociateId: importedAssociate, associateName, processes });
+            return;
+        }
+        saveImportedAssociate(importedAssociate, associateName, []);
+    };
+
     if (isLoadingProfile || isLoadingUser || isLoadingAssociates) {
         return <Flex w="100%" h="50vh" justify="center" align="center"><Spinner size="xl" /></Flex>;
     }
@@ -708,8 +759,53 @@ export default function EditUserPage() {
                 {/* 1. RESUMO DA CARTEIRA (read-only) */}
                 {userData && <InvestmentsSummary userId={userId} investments={userData.investments || []} />}
 
-                {/* 2. SEGURANÇA */}
-                {userData?.auth0UserId && (
+                {/* CADASTRO IMPORTADO DO LEGAL ONE: associado sem o formulário completo */}
+                {isImported && (
+                    <Card.Root bg="gray.900" borderColor="orange.700" borderWidth={1}>
+                        <Card.Body>
+                            <HStack gap={2} mb={2}>
+                                <Heading size="sm" color="brand.400">Cadastro importado do Legal One</Heading>
+                                <Badge variant="outline" colorPalette="orange">Importado</Badge>
+                            </HStack>
+                            <Text fontSize="sm" color="gray.400" mb={4}>
+                                Este cliente ainda não tem conta no portal. Escolha aqui o associado: ele passa a acompanhar
+                                os processos agora e continua com o cliente quando ele fizer o cadastro.
+                            </Text>
+                            <Flex gap={3} wrap="wrap" align="flex-end">
+                                <Box w={{ base: '100%', md: '320px' }}>
+                                    <Field.Root>
+                                        <Field.Label fontSize="sm" color="gray.400">Associado</Field.Label>
+                                        <Select.Root
+                                            collection={associatesCollection}
+                                            value={importedAssociate ? [importedAssociate] : []}
+                                            onValueChange={(d) => setImportedAssociate(d.value[0] ?? '')}
+                                        >
+                                            <Select.Control>
+                                                <Select.Trigger bgColor="gray.800" aria-label="Associado do cadastro importado">
+                                                    <Select.ValueText placeholder="Escolha o associado" />
+                                                </Select.Trigger>
+                                            </Select.Control>
+                                            <Portal><Select.Positioner><Select.Content bg="gray.800">
+                                                {associatesCollection.items.map(i => <Select.Item key={i.value} item={i}>{i.label}</Select.Item>)}
+                                            </Select.Content></Select.Positioner></Portal>
+                                        </Select.Root>
+                                    </Field.Root>
+                                </Box>
+                                <Button
+                                    colorPalette="brand" gap={2}
+                                    disabled={!importedAssociate || (importedAssociate === userData?.referredById && processesNotWith(importedAssociate, userData?.investments ?? []).length === 0)}
+                                    loading={isApplyingReferral}
+                                    onClick={onSaveImportedAssociate}
+                                >
+                                    <Icon as={PiFloppyDisk} /> Salvar associado
+                                </Button>
+                            </Flex>
+                        </Card.Body>
+                    </Card.Root>
+                )}
+
+                {/* 2. SEGURANÇA (só quem tem conta no portal) */}
+                {userData?.auth0UserId && !isImported && (
                     <Card.Root bg="gray.900" borderColor="gray.700" borderWidth={1}>
                         <Card.Body>
                             <Heading size="sm" color="brand.400" mb={4}>Segurança da Conta</Heading>
@@ -781,7 +877,8 @@ export default function EditUserPage() {
                         if (!isReferralOpen || !referralPrompt) return;
                         setIsReferralOpen(false);
                         const { mode, data, associateName, processes } = referralPrompt;
-                        if (mode === 'apply') applySavedReferral(associateName, processes);
+                        if (referralPrompt.importedAssociateId) saveImportedAssociate(referralPrompt.importedAssociateId, associateName, applyToProcesses ? processes : []);
+                        else if (mode === 'apply') applySavedReferral(associateName, processes);
                         else if (data) saveUser(data, applyToProcesses ? { associateName, processes } : null);
                     }}
                 />
