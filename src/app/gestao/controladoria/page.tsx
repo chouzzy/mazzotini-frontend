@@ -14,7 +14,7 @@ export interface ControlPanel {
     generatedAt: string;
     legalOneStatus: {
         closedByJob: number;
-        lastRun: { finishedAt: string | null; checked: number; notFound: number; closed: number; reopened: number } | null;
+        lastRun: { finishedAt: string | null; checked: number; notFound: number; unknownStatus?: number; closed: number; reopened: number } | null;
     };
     withoutAssociate: { investments: number; fixableByReferral: number; freeTextReferralClients: number };
     shadowDuplicates: { accounts: number; shadows: number; shadowInvestments: number; ambiguous: number };
@@ -108,7 +108,8 @@ export default function ControlPanelPage() {
                                         <Text color="gray.400">
                                             Última execução: {dateTime(data.legalOneStatus.lastRun.finishedAt)}. {num(data.legalOneStatus.lastRun.checked)} conferidos,{' '}
                                             {num(data.legalOneStatus.lastRun.closed)} baixados ou arquivados, {num(data.legalOneStatus.lastRun.reopened)} reabertos,{' '}
-                                            {num(data.legalOneStatus.lastRun.notFound)} não encontrados no Legal One.
+                                            {num(data.legalOneStatus.lastRun.notFound)} não encontrados no Legal One
+                                            {data.legalOneStatus.lastRun.unknownStatus ? ` e ${num(data.legalOneStatus.lastRun.unknownStatus)} sem situação conhecida lá` : ''}.
                                         </Text>
                                     ) : (
                                         <Text color="gray.400">O job ainda não rodou.</Text>

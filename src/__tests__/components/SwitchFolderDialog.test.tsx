@@ -59,6 +59,22 @@ describe('SwitchFolderDialog', () => {
         expect(screen.getByRole('button', { name: 'Ver o que muda' })).toBeDisabled();
     });
 
+    it('sem situação conhecida no Legal One, não diz que a pasta está baixada', async () => {
+        axiosMock.get.mockResolvedValue({ data: {
+            processNumber: PREVIEW.processNumber,
+            options: OPTIONS.map(o => (o.legalOneId === 200 ? { ...o, active: false, status: null } : o)),
+        } });
+        open();
+        const pasta = await screen.findByRole('button', { name: /Proc-0000200/ });
+        expect(pasta).toHaveTextContent('Situação não informada');
+
+        fireEvent.click(pasta);
+        axiosMock.post.mockResolvedValueOnce({ data: { ...PREVIEW, to: { ...PREVIEW.to, active: false } } });
+        fireEvent.click(screen.getByRole('button', { name: 'Ver o que muda' }));
+        expect(await screen.findByText(/sem situação informada no Legal One/)).toBeInTheDocument();
+        expect(screen.queryByText(/baixada ou arquivada/)).not.toBeInTheDocument();
+    });
+
     it('só troca depois da prévia, e vai para o endereço novo do processo', async () => {
         const { onClose } = open();
         fireEvent.click(await screen.findByRole('button', { name: /Proc-0000200/ }));
