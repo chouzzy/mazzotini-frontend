@@ -7,7 +7,10 @@ import { useMemo } from 'react';
 
 const COLORS = {
   'Ativo': '#38A169', // green
+  'Suspenso': '#DD6B20', // orange
   'Em Negociação': '#D69E2E', // yellow
+  'Baixado': '#CBD5E0', // gray bem claro
+  'Arquivado': '#4A5568', // gray escuro
   'Liquidado': '#718096', // gray
   'Encerrado': '#A0AEC0', // gray claro
 };

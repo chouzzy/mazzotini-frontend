@@ -58,7 +58,23 @@ const STATUS_MAP: Record<string, StatusPresentation> = {
         client: 'Liquidado',
         colorPalette: 'gray',
     },
-    // Gravado pelo job de domingo quando o processo está baixado no Legal One (D22).
+    // A situação da pasta no Legal One, com os mesmos nomes: o job de domingo copia.
+    Suspenso: {
+        internal: 'Suspenso',
+        client: 'Suspenso',
+        colorPalette: 'orange',
+    },
+    Baixado: {
+        internal: 'Baixado',
+        client: 'Baixado',
+        colorPalette: 'gray',
+    },
+    Arquivado: {
+        internal: 'Arquivado',
+        client: 'Arquivado',
+        colorPalette: 'gray',
+    },
+    // Gravado à mão ou pela versão anterior do job, que usava um nome só para baixado e arquivado.
     Encerrado: {
         internal: 'Encerrado',
         client: 'Encerrado',
@@ -102,16 +118,19 @@ export function getStatusColor(status: string, audience: StatusAudience = 'inter
 }
 
 /**
- * Processo ativo, pelo status gravado: "Ativo", que é o que o backend grava, ou o legado "ACTIVE".
+ * Processo em andamento, pelo status gravado: "Ativo", "Suspenso" (parado, mas não encerrado) ou o
+ * legado "ACTIVE".
  * As telas que contavam só "ACTIVE" (painel do associado) mostravam zero.
  */
 export function isActiveStatus(status: string | null | undefined): boolean {
-    return status === 'Ativo' || status === 'ACTIVE';
+    return status === 'Ativo' || status === 'Suspenso' || status === 'ACTIVE';
 }
 
-/** Processo encerrado: "Liquidado", "Encerrado" ou o legado "CLOSED". */
+const CLOSED_STATUSES = ['Baixado', 'Arquivado', 'Liquidado', 'Encerrado', 'CLOSED'];
+
+/** Processo encerrado: baixado ou arquivado no Legal One, "Liquidado", "Encerrado" ou o legado "CLOSED". */
 export function isClosedStatus(status: string | null | undefined): boolean {
-    return status === 'Liquidado' || status === 'Encerrado' || status === 'CLOSED';
+    return !!status && CLOSED_STATUSES.includes(status);
 }
 
 /** Status que representam falha da nossa integração, não do processo. */

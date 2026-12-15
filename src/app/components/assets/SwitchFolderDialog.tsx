@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { PiX } from 'react-icons/pi';
 import { toaster } from '@/components/ui/toaster';
+import { getStatusColor, getStatusLabel } from '@/utils/assetStatus';
 
 /**
  * Troca a pasta do Legal One a que o processo está ligado (só admin).
@@ -23,10 +24,19 @@ export interface FolderOption {
     folder: string;
     legalOneType: string;
     active: boolean;
+    /** Situação da pasta no Legal One: "Ativo", "Suspenso", "Baixado" ou "Arquivado". */
+    status?: string | null;
     terminationDate: string | null;
     isCurrent: boolean;
     inPortal: boolean;
 }
+
+/**
+ * Sem o campo na resposta (backend anterior), o que se sabe é só se a pasta está ativa. Com `null`, o
+ * Legal One não informou uma situação conhecida, e a pasta não pode aparecer como baixada.
+ */
+const folderStatus = (o: FolderOption) =>
+    o.status === null ? 'Situação não informada' : getStatusLabel(o.status ?? (o.active ? 'Ativo' : 'Baixado'));
 
 /** Envolvido da pasta nova que ainda não é cliente do processo. */
 export interface SwitchFolderCandidate {
@@ -149,6 +159,10 @@ export function SwitchFolderDialog({ open, onClose, legalOneId }: SwitchFolderDi
     const keptCandidates = candidates?.filter(c => !excludedIds.has(c.contactId)) ?? [];
     const others = options?.filter(o => !o.isCurrent) ?? [];
     const current = options?.find(o => o.isCurrent);
+    const targetStatus = options?.find(o => o.legalOneId === preview?.to.legalOneId)?.status;
+    const targetNote = preview?.to.active ? ''
+        : targetStatus === null ? ', que está sem situação informada no Legal One'
+        : ', que está baixada ou arquivada';
 
     return (
         <Dialog.Root open={open} onOpenChange={(d) => !d.open && !busy && onClose()} size="lg" role="alertdialog">
@@ -173,7 +187,7 @@ export function SwitchFolderDialog({ open, onClose, legalOneId }: SwitchFolderDi
 
                             {current && (
                                 <Text fontSize="sm" color="gray.400">
-                                    Pasta atual: <b>{current.folder || `Legal One ${current.legalOneId}`}</b> ({current.active ? 'ativa' : 'baixada'})
+                                    Pasta atual: <b>{current.folder || `Legal One ${current.legalOneId}`}</b> ({folderStatus(current)})
                                 </Text>
                             )}
 
@@ -205,7 +219,7 @@ export function SwitchFolderDialog({ open, onClose, legalOneId }: SwitchFolderDi
                                                             : `ID ${o.legalOneId} no Legal One`}
                                                     </Text>
                                                 </Box>
-                                                <Badge colorPalette={o.active ? 'green' : 'gray'} variant="solid">{o.active ? 'Ativa' : 'Baixada'}</Badge>
+                                                <Badge colorPalette={getStatusColor(folderStatus(o))} variant="solid">{folderStatus(o)}</Badge>
                                             </Button>
                                         );
                                     })}
@@ -216,7 +230,7 @@ export function SwitchFolderDialog({ open, onClose, legalOneId }: SwitchFolderDi
                                 <Box bg="gray.900" p={4} borderRadius="md" borderWidth="1px" borderColor="brand.700" aria-live="polite">
                                     <Text fontWeight="semibold" mb={2}>O que muda</Text>
                                     <VStack align="stretch" gap={1} fontSize="sm" color="gray.200">
-                                        <Text>O processo passa da pasta {preview.from.folder || `do Legal One ${preview.from.legalOneId}`} para a {preview.to.folder}{preview.to.active ? '' : ', que está baixada'}. A pasta atual sai do portal.</Text>
+                                        <Text>O processo passa da pasta {preview.from.folder || `do Legal One ${preview.from.legalOneId}`} para a {preview.to.folder}{targetNote}. A pasta atual sai do portal.</Text>
                                         <Text>
                                             Continuam no processo: {preview.kept.investments} cliente(s), {preview.kept.updates} andamento(s), {preview.kept.documents} documento(s)
                                             {preview.kept.hasCalculation ? ', o cálculo' : ''} e {preview.kept.calculationLogs} registro(s) no histórico de cálculos.

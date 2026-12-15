@@ -16,8 +16,8 @@ import { SwitchFolderDialog } from '@/app/components/assets/SwitchFolderDialog';
 
 // Pastas fictícias com o mesmo número
 const OPTIONS = [
-    { legalOneId: 100, folder: 'Proc-0000100', legalOneType: 'Lawsuit', active: false, terminationDate: '2025-05-26T00:00:00Z', isCurrent: true, inPortal: true },
-    { legalOneId: 200, folder: 'Proc-0000200', legalOneType: 'Lawsuit', active: true, terminationDate: null, isCurrent: false, inPortal: false },
+    { legalOneId: 100, folder: 'Proc-0000100', legalOneType: 'Lawsuit', active: false, status: 'Arquivado', terminationDate: '2025-05-26T00:00:00Z', isCurrent: true, inPortal: true },
+    { legalOneId: 200, folder: 'Proc-0000200', legalOneType: 'Lawsuit', active: true, status: 'Suspenso', terminationDate: null, isCurrent: false, inPortal: false },
     { legalOneId: 300, folder: 'Proc-0000300', legalOneType: 'Lawsuit', active: true, terminationDate: null, isCurrent: false, inPortal: true },
 ];
 const PREVIEW = {
@@ -49,12 +49,30 @@ describe('SwitchFolderDialog', () => {
     it('mostra a pasta atual e as outras, com a situação, e bloqueia a que já está no portal', async () => {
         open();
 
-        expect(await screen.findByText(/Pasta atual:/)).toHaveTextContent('Proc-0000100');
+        expect(await screen.findByText(/Pasta atual:/)).toHaveTextContent('Proc-0000100 (Arquivado)');
         const ativa = screen.getByRole('button', { name: /Proc-0000200/ });
-        expect(ativa).toHaveTextContent('Ativa');
+        expect(ativa).toHaveTextContent('Suspenso');
         expect(ativa).not.toBeDisabled();
         expect(screen.getByRole('button', { name: /Proc-0000300/ })).toBeDisabled();
+        // sem a situação na resposta (backend anterior), vale ativa ou não
+        expect(screen.getByRole('button', { name: /Proc-0000300/ })).toHaveTextContent('Ativo');
         expect(screen.getByRole('button', { name: 'Ver o que muda' })).toBeDisabled();
+    });
+
+    it('sem situação conhecida no Legal One, não diz que a pasta está baixada', async () => {
+        axiosMock.get.mockResolvedValue({ data: {
+            processNumber: PREVIEW.processNumber,
+            options: OPTIONS.map(o => (o.legalOneId === 200 ? { ...o, active: false, status: null } : o)),
+        } });
+        open();
+        const pasta = await screen.findByRole('button', { name: /Proc-0000200/ });
+        expect(pasta).toHaveTextContent('Situação não informada');
+
+        fireEvent.click(pasta);
+        axiosMock.post.mockResolvedValueOnce({ data: { ...PREVIEW, to: { ...PREVIEW.to, active: false } } });
+        fireEvent.click(screen.getByRole('button', { name: 'Ver o que muda' }));
+        expect(await screen.findByText(/sem situação informada no Legal One/)).toBeInTheDocument();
+        expect(screen.queryByText(/baixada ou arquivada/)).not.toBeInTheDocument();
     });
 
     it('só troca depois da prévia, e vai para o endereço novo do processo', async () => {

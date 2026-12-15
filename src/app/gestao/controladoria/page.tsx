@@ -14,7 +14,7 @@ export interface ControlPanel {
     generatedAt: string;
     legalOneStatus: {
         closedByJob: number;
-        lastRun: { finishedAt: string | null; checked: number; notFound: number; closed: number; reopened: number } | null;
+        lastRun: { finishedAt: string | null; checked: number; notFound: number; unknownStatus?: number; closed: number; reopened: number } | null;
     };
     withoutAssociate: { investments: number; fixableByReferral: number; freeTextReferralClients: number };
     shadowDuplicates: { accounts: number; shadows: number; shadowInvestments: number; ambiguous: number };
@@ -102,13 +102,14 @@ export default function ControlPanelPage() {
                     {data && (
                         <>
                             <SimpleGrid columns={{ base: 1, md: 2, xl: 3 }} gap={4}>
-                                <Counter title="Encerrados pelo Legal One" value={data.legalOneStatus.closedByJob} alert={false}>
-                                    <Text>Processos que estavam &quot;Ativo&quot; aqui e baixados no Legal One. O job de domingo, às 2h, ajusta a situação sozinho.</Text>
+                                <Counter title="Baixados e arquivados no Legal One" value={data.legalOneStatus.closedByJob} alert={false}>
+                                    <Text>Todo domingo, a partir das 2h, o portal copia a situação de cada pasta no Legal One: Ativo, Suspenso, Baixado ou Arquivado.</Text>
                                     {data.legalOneStatus.lastRun ? (
                                         <Text color="gray.400">
                                             Última execução: {dateTime(data.legalOneStatus.lastRun.finishedAt)}. {num(data.legalOneStatus.lastRun.checked)} conferidos,{' '}
-                                            {num(data.legalOneStatus.lastRun.closed)} encerrados, {num(data.legalOneStatus.lastRun.reopened)} reabertos,{' '}
-                                            {num(data.legalOneStatus.lastRun.notFound)} não encontrados no Legal One.
+                                            {num(data.legalOneStatus.lastRun.closed)} baixados ou arquivados, {num(data.legalOneStatus.lastRun.reopened)} reabertos,{' '}
+                                            {num(data.legalOneStatus.lastRun.notFound)} não encontrados no Legal One
+                                            {data.legalOneStatus.lastRun.unknownStatus ? ` e ${num(data.legalOneStatus.lastRun.unknownStatus)} sem situação conhecida lá` : ''}.
                                         </Text>
                                     ) : (
                                         <Text color="gray.400">O job ainda não rodou.</Text>
