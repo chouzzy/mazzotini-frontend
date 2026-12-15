@@ -33,6 +33,9 @@ interface AssetsToolbarProps {
 const BASE_STATUS_ITEMS = [
     { label: "Todos os Status", value: "" },
     { label: "Ativo", value: "Ativo" },
+    { label: "Suspenso", value: "Suspenso" },
+    { label: "Baixado", value: "Baixado" },
+    { label: "Arquivado", value: "Arquivado" },
     { label: "Em Negociação", value: "Em Negociação" },
     { label: "Liquidado", value: "Liquidado" },
     { label: "Encerrado", value: "Encerrado" },

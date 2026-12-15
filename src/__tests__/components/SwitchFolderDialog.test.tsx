@@ -16,8 +16,8 @@ import { SwitchFolderDialog } from '@/app/components/assets/SwitchFolderDialog';
 
 // Pastas fictícias com o mesmo número
 const OPTIONS = [
-    { legalOneId: 100, folder: 'Proc-0000100', legalOneType: 'Lawsuit', active: false, terminationDate: '2025-05-26T00:00:00Z', isCurrent: true, inPortal: true },
-    { legalOneId: 200, folder: 'Proc-0000200', legalOneType: 'Lawsuit', active: true, terminationDate: null, isCurrent: false, inPortal: false },
+    { legalOneId: 100, folder: 'Proc-0000100', legalOneType: 'Lawsuit', active: false, status: 'Arquivado', terminationDate: '2025-05-26T00:00:00Z', isCurrent: true, inPortal: true },
+    { legalOneId: 200, folder: 'Proc-0000200', legalOneType: 'Lawsuit', active: true, status: 'Suspenso', terminationDate: null, isCurrent: false, inPortal: false },
     { legalOneId: 300, folder: 'Proc-0000300', legalOneType: 'Lawsuit', active: true, terminationDate: null, isCurrent: false, inPortal: true },
 ];
 const PREVIEW = {
@@ -49,11 +49,13 @@ describe('SwitchFolderDialog', () => {
     it('mostra a pasta atual e as outras, com a situação, e bloqueia a que já está no portal', async () => {
         open();
 
-        expect(await screen.findByText(/Pasta atual:/)).toHaveTextContent('Proc-0000100');
+        expect(await screen.findByText(/Pasta atual:/)).toHaveTextContent('Proc-0000100 (Arquivado)');
         const ativa = screen.getByRole('button', { name: /Proc-0000200/ });
-        expect(ativa).toHaveTextContent('Ativa');
+        expect(ativa).toHaveTextContent('Suspenso');
         expect(ativa).not.toBeDisabled();
         expect(screen.getByRole('button', { name: /Proc-0000300/ })).toBeDisabled();
+        // sem a situação na resposta (backend anterior), vale ativa ou não
+        expect(screen.getByRole('button', { name: /Proc-0000300/ })).toHaveTextContent('Ativo');
         expect(screen.getByRole('button', { name: 'Ver o que muda' })).toBeDisabled();
     });
 
