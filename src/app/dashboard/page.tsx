@@ -17,6 +17,7 @@ import { EmptyState } from '../components/dashboard/EmptyState';
 
 import { useApi } from '@/hooks/useApi';
 import { getStatusLabel, getStatusColor } from '@/utils/assetStatus';
+import { hasAssociateRole, onlyOwnAssets, paginate } from '@/utils/ownCredits';
 import { Pagination } from '@/components/ui/Pagination';
 import {
     PiScalesDuotone, PiWarningCircle, PiCaretLeftBold, PiCaretRightBold,
@@ -253,9 +254,17 @@ export default function DashboardPage() {
         setPage(1);
     }, [filterStatus, filterType]);
 
-    const { data, isLoading, error } = useApi<PaginatedResponse>(
-        `/api/assets?page=${page}&limit=${limit}&status=${filterStatus}&search=${debouncedSearch}&type=${filterType}`
+    const { data: myProfile } = useApi<{ id: string; role: string }>('/api/users/me');
+
+    // Para o associado, a API mistura processos de clientes com os créditos dele. Aqui ele vê só os
+    // próprios, então a lista vem inteira e a paginação é feita na tela.
+    const isAssociate = hasAssociateRole(myProfile?.role, user);
+    const { data, isLoading: isLoadingAssets, error } = useApi<PaginatedResponse>(
+        myProfile
+            ? `/api/assets?page=${isAssociate ? 1 : page}&limit=${isAssociate ? 999 : limit}&status=${filterStatus}&search=${debouncedSearch}&type=${filterType}`
+            : null
     );
+    const isLoading = isLoadingAssets || !myProfile;
 
     if (error) {
         return (
@@ -269,8 +278,9 @@ export default function DashboardPage() {
         )
     }
 
-    const assets = data?.items || [];
-    const meta = data?.meta;
+    const list = isAssociate && data ? paginate(onlyOwnAssets(data.items, myProfile?.id), page, limit) : data;
+    const assets = list?.items || [];
+    const meta = list?.meta;
 
     return (
         <Flex w='100%'>

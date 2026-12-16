@@ -9,11 +9,15 @@ import {
     PiHandWavingDuotone, PiFolderOpen, PiUsersThree, PiCurrencyCircleDollar,
 } from 'react-icons/pi';
 import NextLink from 'next/link';
+import { useAuth0 } from '@auth0/auth0-react';
 import { useApi } from '@/hooks/useApi';
 import { InvestorCreditAsset } from '../../dashboard/CreditAssetCard';
 import { PaginatedFoldersResponse } from '@/types/folders';
 import { FoldersSection } from '../../dashboard/FoldersSection';
 import { formatCurrency } from '@/utils';
+import { countListedCredits, hasAssociateRole, onlyOwnFolders } from '@/utils/ownCredits';
+import { useViewMode } from '@/context/ViewModeContext';
+import { OwnCreditsNotice } from '../../associate/OwnCreditsNotice';
 import { getStatusColor, getStatusLabel, isActiveStatus, isClosedStatus } from '@/utils/assetStatus';
 
 interface MazzotiniUser {
@@ -39,7 +43,13 @@ export function DashboardOverview() {
     const { data: userProfile, isLoading: isProfileLoading, error: profileError } = useApi<MazzotiniUser>('/api/users/me');
     const { data: foldersData } = useApi<PaginatedFoldersResponse>('/api/assets/folders?page=1&limit=999');
 
-    const isAssociate = userProfile?.role === 'ASSOCIATE';
+    const { user } = useAuth0();
+    const { viewMode } = useViewMode();
+
+    // O associado com créditos próprios alterna pelo botão do topo; sem créditos, só existe a visão de associado
+    const isAssociate = userProfile?.role === 'ASSOCIATE' && !(viewMode === 'client' && !!assets?.length);
+    const listedCredits = countListedCredits(assets);
+    const ownFoldersOnly = hasAssociateRole(userProfile?.role, user);
     const { data: associateRows } = useApi<AssociateProcessRow[]>(isAssociate ? '/api/associate/processes' : null);
 
     const isLoading = isLoadingAssets || isProfileLoading;
@@ -100,6 +110,8 @@ export function DashboardOverview() {
                     </Flex>
                     <Text fontSize="lg" color="gray.400">Este é o resumo da sua carteira de processos.</Text>
                 </Box>
+
+                {isAssociate && listedCredits > 0 && <OwnCreditsNotice count={listedCredits} />}
 
                 {/* Cards de Estatísticas */}
                 <SimpleGrid columns={{ base: 1, md: 3 }} gap={6} w="100%">
@@ -243,7 +255,7 @@ export function DashboardOverview() {
                                 </VStack>
                             )
                         ) : (
-                            <FoldersSection foldersData={foldersData} />
+                            <FoldersSection foldersData={ownFoldersOnly ? onlyOwnFolders(foldersData) : foldersData} />
                         )}
                     </VStack>
 

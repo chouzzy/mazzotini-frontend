@@ -4,7 +4,10 @@ import {
     Box, Heading, VStack, Text, Flex, Icon, Spinner, Button, Link, Table, Tag, Accordion, Badge, Input, HStack
 } from '@chakra-ui/react';
 import NextLink from 'next/link';
+import { useAuth0 } from '@auth0/auth0-react';
 import { useApi } from '@/hooks/useApi';
+import { hasAssociateRole, onlyOwnFolders, paginate } from '@/utils/ownCredits';
+import { FolderAsset, PaginatedFoldersResponse } from '@/types/folders';
 import {
     PiWarningCircle,
     PiFolderOpen,
@@ -21,42 +24,12 @@ import { AuthenticationGuard } from '../components/auth/AuthenticationGuard';
 import { Pagination } from '@/components/ui/Pagination';
 import { getStatusLabel, getStatusColor } from '@/utils/assetStatus';
 
-interface AssetSummary {
-    id: string;
-    legalOneId: number;
-    processNumber: string;
-    nickname?: string;
-    originalCreditor: string;
-    currentValue: number;
-    status: string;
-    legalOneType?: string;
-}
-
-interface ProcessFolder {
-    id: string;
-    folderCode: string;
-    description: string;
-    totalAcquisition: number;
-    totalCurrent: number;
-    assets: AssetSummary[];
-}
-
-interface PaginatedFoldersResponse {
-    items: ProcessFolder[];
-    meta: {
-        total: number;
-        page: number;
-        limit: number;
-        totalPages: number;
-    };
-}
-
 // Pastas fica na navegação do investidor, então é tela voltada ao cliente:
 // nunca expõe o estado da integração com o Legal One.
 const translateStatus = (status: string) => getStatusLabel(status, 'client');
 const getStatusColorScheme = (status: string) => getStatusColor(status, 'client');
 
-const AssetTableRow = ({ asset }: { asset: AssetSummary }) => (
+const AssetTableRow = ({ asset }: { asset: FolderAsset }) => (
     <Table.Row key={asset.id} _hover={{ bg: 'whiteAlpha.50' }} borderBottom="1px solid" borderColor="gray.800">
         <Table.Cell pl={6}>
             <VStack align="start" gap={1}>
@@ -95,9 +68,18 @@ export default function FoldersPage() {
         return () => clearTimeout(handler);
     }, [searchQuery]);
 
-    const { data, isLoading, error } = useApi<PaginatedFoldersResponse>(
-        `/api/assets/folders?page=${page}&limit=${limit}&search=${debouncedSearch}`
+    const { user } = useAuth0();
+    const { data: myProfile } = useApi<{ role: string }>('/api/users/me');
+
+    // Para o associado, a API mistura pastas de clientes com as dele. Aqui ele vê só as próprias,
+    // então a lista vem inteira e a paginação é feita na tela.
+    const isAssociate = hasAssociateRole(myProfile?.role, user);
+    const { data, isLoading: isLoadingFolders, error } = useApi<PaginatedFoldersResponse>(
+        myProfile
+            ? `/api/assets/folders?page=${isAssociate ? 1 : page}&limit=${isAssociate ? 999 : limit}&search=${debouncedSearch}`
+            : null
     );
+    const isLoading = isLoadingFolders || !myProfile;
 
     if (error) return (
         <Flex w="100%" justify="center" p={8}>
@@ -107,8 +89,9 @@ export default function FoldersPage() {
         </Flex>
     );
 
-    const folders = data?.items || [];
-    const meta = data?.meta;
+    const list = isAssociate && data ? paginate(onlyOwnFolders(data)?.items ?? [], page, limit) : data;
+    const folders = list?.items || [];
+    const meta = list?.meta;
 
     return (
         <AuthenticationGuard>

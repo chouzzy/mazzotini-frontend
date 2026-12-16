@@ -7,6 +7,9 @@ export interface FolderAsset {
     currentValue: number;
     status: string;
     legalOneType?: string;
+    /** Fora de admin e operador: o nome do próprio usuário, ou 'N/A' quando o crédito não é dele. */
+    mainInvestorName?: string | null;
+    investedValue?: number;
 }
 
 export interface ProcessFolder {
