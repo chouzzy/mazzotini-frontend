@@ -19,7 +19,7 @@ interface AssociateProcessRow {
     clientId: string;
     clientName: string;
     clientEmail: string;
-    clientPicture: string;
+    clientPicture: string | null;
     legalOneId: number;
     processNumber: string;
     nickname: string | null;
@@ -120,7 +120,7 @@ function MeusClientesContent() {
                                             <HStack gap={2}>
                                                 <Avatar.Root size="xs">
                                                     <Avatar.Fallback name={row.clientName} />
-                                                    <Avatar.Image src={row.clientPicture} />
+                                                    <Avatar.Image src={row.clientPicture || undefined} />
                                                 </Avatar.Root>
                                                 <VStack align="start" gap={0}>
                                                     <Text fontSize="sm" fontWeight="medium">{row.clientName}</Text>

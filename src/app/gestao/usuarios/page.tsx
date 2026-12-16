@@ -19,6 +19,7 @@ import { EditUserModal } from '@/app/components/management/EditUserModal';
 import { InviteUserDialog } from '@/app/components/management/InviteUserDialog';
 import Link from 'next/link';
 import { translateRole, getRoleColorScheme } from '@/utils/masks';
+import { csvCell } from '@/utils/csv';
 import { UserProfile } from '@/types';
 
 interface UserManagementInfo {
@@ -26,7 +27,7 @@ interface UserManagementInfo {
     auth0UserId: string;
     email: string;
     name: string;
-    picture: string;
+    picture: string | null;
     profilePictureUrl?: string | null;
     lastLogin?: string;
     roles: string[];
@@ -196,14 +197,14 @@ export default function UserManagementPage() {
             // Preparamos os cabeçalhos e as linhas. Separador = ';' para o Excel Brasileiro/Português
             const headers = ['Nome', 'E-mail', 'Permissões', 'Associado', 'Aprovado em', 'Aprovado por', 'Status', 'Último Login'];
             const rows = usersToExport.map((u: UserManagementInfo) => [
-                `"${u.name}"`,
-                `"${u.email}"`,
-                `"${u.roles.map(r => translateRole(r)).join(', ')}"`,
-                `"${u.associateName || '-'}"`,
-                `"${u.approvedAt ? new Date(u.approvedAt).toLocaleDateString('pt-BR') : '-'}"`,
-                `"${u.approvedByName || '-'}"`,
-                `"${u.status === 'ACTIVE' ? 'Ativo' : u.status === 'PENDING_REVIEW' ? 'Pendente Revisão' : 'Pendente Cadastro'}"`,
-                `"${isImportedUser(u) ? 'Importado' : (u.lastLogin ? new Date(u.lastLogin).toLocaleDateString('pt-BR') : 'Nunca')}"`
+                csvCell(u.name),
+                csvCell(u.email),
+                csvCell(u.roles.map(r => translateRole(r)).join(', ')),
+                csvCell(u.associateName || '-'),
+                csvCell(u.approvedAt ? new Date(u.approvedAt).toLocaleDateString('pt-BR') : '-'),
+                csvCell(u.approvedByName || '-'),
+                csvCell(u.status === 'ACTIVE' ? 'Ativo' : u.status === 'PENDING_REVIEW' ? 'Pendente Revisão' : 'Pendente Cadastro'),
+                csvCell(isImportedUser(u) ? 'Importado' : (u.lastLogin ? new Date(u.lastLogin).toLocaleDateString('pt-BR') : 'Nunca'))
             ]);
 
             // \uFEFF é o BOM (Byte Order Mark) que garante que o Excel reconheça acentos (UTF-8)
@@ -400,7 +401,7 @@ export default function UserManagementPage() {
                                             <Table.Row key={u.id} bgColor={tableBgColor} _hover={{ bg: 'whiteAlpha.50' }}>
                                                 <Table.Cell px={{ base: 2, md: 4 }} py={{ base: 3, md: 4 }}>
                                                     <Flex align="center" gap={2}>
-                                                        <Avatar.Root size="xs" flexShrink={0}><Avatar.Fallback name={u.name} /><Avatar.Image src={u.picture} /></Avatar.Root>
+                                                        <Avatar.Root size="xs" flexShrink={0}><Avatar.Fallback name={u.name} /><Avatar.Image src={u.picture || undefined} /></Avatar.Root>
                                                         <VStack align="start" gap={0} minW={0}>
                                                             <HStack gap={1}>
                                                                 <Link href={`/gestao/usuarios/${u.id}`}><Text fontWeight="medium" fontSize="sm" _hover={{ color: 'brand.400' }} lineClamp={1}>{u.name}</Text></Link>

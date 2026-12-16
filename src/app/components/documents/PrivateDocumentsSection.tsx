@@ -31,7 +31,7 @@ function DocRow({ doc }: { doc: PrivateDocument }) {
         // Documento que não veio do Legal One (ex.: comprovante enviado pelo cliente e anexado
         // pelo escritório): o arquivo já tem a URL dele, como na aba de documentos do processo
         if (!doc.legalOneDocumentId) {
-            if (doc.url) window.open(doc.url, '_blank');
+            if (doc.url) window.open(doc.url, '_blank', 'noopener,noreferrer');
             else toaster.create({ title: 'Documento indisponível', description: 'Fale com o escritório.', type: 'error' });
             return;
         }
@@ -44,7 +44,7 @@ function DocRow({ doc }: { doc: PrivateDocument }) {
                 `${process.env.NEXT_PUBLIC_API_BASE_URL}/api/documents/${doc.id}/download-url`,
                 { headers: { Authorization: `Bearer ${token}` } }
             );
-            window.open(res.data.url, '_blank');
+            window.open(res.data.url, '_blank', 'noopener,noreferrer');
         } catch (error: any) {
             toaster.create({
                 title: 'Não foi possível abrir o documento',

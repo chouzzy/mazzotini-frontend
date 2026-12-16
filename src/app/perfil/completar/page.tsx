@@ -39,12 +39,7 @@ import { maskCPFOrCNPJ, maskPhone, unmask, maskCEP } from "@/utils/masks";
 import { useSWRConfig } from "swr";
 import { useApi } from "@/hooks/useApi";
 import NextLink from 'next/link';
-
-interface Associate {
-    value: string;
-    label: string;
-    associateSequence?: number | null;
-}
+import { AssociateCodeField, type AssociateOption } from "@/app/components/auth/AssociateCodeField";
 
 interface OnboardingFormData {
     name: string;
@@ -366,16 +361,7 @@ export default function CompleteProfilePage() {
         ? URL.createObjectURL(profilePictureFile[0])
         : user?.picture;
 
-    const { data: associates, isLoading: isLoadingAssociates } = useApi<Associate[]>('/api/users/associates');
-
-    const associatesCollection = createListCollection({
-        items: (associates || []).map(a => ({
-            value: a.value,
-            label: a.associateSequence
-                ? `${String(a.associateSequence).padStart(3, '0')} - ${a.label}`
-                : a.label
-        })),
-    });
+    const [selectedAssociate, setSelectedAssociate] = useState<AssociateOption | null>(null);
 
     const contactPreference = useController({
         control,
@@ -641,70 +627,15 @@ export default function CompleteProfilePage() {
                                 <Field.HelperText>Nós iremos verificar esta informação internamente.</Field.HelperText>
                             </Field.Root>
                         ) : (
-                            <Controller name="referredById" control={control} render={({ field }) => {
-                                const [codeInput, setCodeInput] = useState("");
-                                const justSelectedRef = useRef(false);
-                                const filteredCollection = useMemo(() => {
-                                    const isComplete = /^\d{3}$/.test(codeInput);
-                                    const filtered = isComplete
-                                        ? associatesCollection.items.filter(i => i.label.startsWith(codeInput))
-                                        : [];
-                                    return createListCollection({ items: filtered });
-                                }, [codeInput]);
-                                const selectedLabel = associatesCollection.items.find(i => i.value === field.value)?.label || "";
-                                return (
-                                    <Field.Root>
-                                        <Field.Label>Selecionar Associado</Field.Label>
-                                        <Field.HelperText mb={1} color="gray.400" fontSize="xs">
-                                            Digite o código completo de 3 dígitos do associado (ex: 002) para ver o nome.
-                                        </Field.HelperText>
-                                        <Combobox.Root
-                                            width="100%"
-                                            collection={filteredCollection}
-                                            value={field.value ? [field.value] : []}
-                                            inputValue={field.value ? selectedLabel : codeInput}
-                                            onValueChange={(d) => {
-                                                justSelectedRef.current = true;
-                                                field.onChange(d.value[0] ?? "");
-                                            }}
-                                            onInputValueChange={(d) => {
-                                                // Se acabamos de selecionar, ignoramos o disparo automático de limpeza
-                                                if (justSelectedRef.current) {
-                                                    justSelectedRef.current = false;
-                                                    return;
-                                                }
-                                                setCodeInput(d.inputValue);
-                                                if (!d.inputValue) field.onChange("");
-                                            }}
-                                        >
-                                            <Combobox.Control>
-                                                <Combobox.Input asChild autoComplete="off">
-                                                    <Input bgColor={'gray.700'} placeholder="Digite os 3 dígitos (ex: 002)" maxLength={3} />
-                                                </Combobox.Input>
-                                                <Combobox.IndicatorGroup>
-                                                    <Combobox.ClearTrigger />
-                                                    <Combobox.Trigger />
-                                                </Combobox.IndicatorGroup>
-                                            </Combobox.Control>
-                                            <Portal>
-                                                <Combobox.Positioner>
-                                                    <Combobox.Content>
-                                                        <Combobox.Empty key="__empty">
-                                                            {/^\d{3}$/.test(codeInput) ? "Código não encontrado" : "Digite os 3 dígitos completos"}
-                                                        </Combobox.Empty>
-                                                        {filteredCollection.items.map((i) => (
-                                                            <Combobox.Item key={i.value} item={i} _hover={{ bg: 'gray.600' }} _selected={{ bg: 'blue.600' }}>
-                                                                {i.label}
-                                                                <Combobox.ItemIndicator />
-                                                            </Combobox.Item>
-                                                        ))}
-                                                    </Combobox.Content>
-                                                </Combobox.Positioner>
-                                            </Portal>
-                                        </Combobox.Root>
-                                    </Field.Root>
-                                );
-                            }} />
+                            <Controller name="referredById" control={control} render={({ field }) => (
+                                <AssociateCodeField
+                                    selected={selectedAssociate}
+                                    onSelect={(associate) => {
+                                        setSelectedAssociate(associate);
+                                        field.onChange(associate?.value ?? "");
+                                    }}
+                                />
+                            )} />
                         )}
                     </VStack>
 

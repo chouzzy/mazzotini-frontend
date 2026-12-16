@@ -25,7 +25,7 @@ interface AssociateProcessRow {
     clientId: string;
     clientName: string;
     clientEmail: string;
-    clientPicture: string;
+    clientPicture: string | null;
     legalOneId: number;
     processNumber: string;
     nickname: string | null;
@@ -211,7 +211,7 @@ export function DashboardOverview() {
                                                     transition="all 0.15s"
                                                 >
                                                     <Avatar.Root size="sm" flexShrink={0} bg="brand.700">
-                                                        <Avatar.Image src={client.clientPicture} />
+                                                        <Avatar.Image src={client.clientPicture || undefined} />
                                                         <Avatar.Fallback fontWeight="bold" color="white" fontSize="xs">
                                                             {client.clientName.charAt(0).toUpperCase()}
                                                         </Avatar.Fallback>

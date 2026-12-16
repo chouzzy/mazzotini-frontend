@@ -40,7 +40,7 @@ interface ClientProcessesResponse {
         id: string;
         name: string;
         email: string;
-        picture: string;
+        picture: string | null;
     };
     processes: AssociateProcess[];
 }
@@ -82,7 +82,7 @@ function ClientProcessesContent() {
                 <HStack gap={3}>
                     <Avatar.Root size="md">
                         <Avatar.Fallback name={client.name} />
-                        <Avatar.Image src={client.picture} />
+                        <Avatar.Image src={client.picture || undefined} />
                     </Avatar.Root>
                     <VStack align="start" gap={0}>
                         <Heading size="md">{client.name}</Heading>

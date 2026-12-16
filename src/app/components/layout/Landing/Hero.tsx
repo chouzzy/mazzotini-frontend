@@ -85,7 +85,7 @@ export function Hero({ pageData }: { pageData: HeroHomepageData }) {
                     <Flex flexDir={{ base: 'column', md: 'row' }} gap={{ base: 4, md: 16 }} justifyContent={'center'} alignItems={'center'}>
 
                         {/* <MotionButton
-                            onClick={() => window.open(whatsappLink(), '_blank')}
+                            onClick={() => window.open(whatsappLink(), '_blank', 'noopener,noreferrer')}
                             size={{ base: 'md', md: 'xl' }}
                             py={4}
                             px={12}

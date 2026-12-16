@@ -134,7 +134,7 @@ export function ProfileChangeDialog({ request, currentData, isOpen, onClose, onU
                             <Flex align="center" gap={3} flexDir="column" w="100%" pb={4} borderBottom="1px solid" borderColor="gray.700">
                                 <Avatar.Root size="2xl" boxSize={28}>
                                     <Avatar.Fallback name={request.user.name} />
-                                    <Avatar.Image src={request.user.profilePictureUrl || `https://api.dicebear.com/7.x/initials/svg?seed=${request.user.name}&backgroundColor=4f46e5&textColor=ffffff`} />
+                                    <Avatar.Image src={request.user.profilePictureUrl || undefined} />
                                 </Avatar.Root>
                                 <VStack gap={0} align="center">
                                     <Heading size="md">{request.user.name}</Heading>

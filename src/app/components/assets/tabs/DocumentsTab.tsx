@@ -359,11 +359,11 @@ export function DocumentsTab({ asset, onRefresh }: TabProps) {
             try {
                 const token = await getAccessTokenSilently({ authorizationParams: { audience: process.env.NEXT_PUBLIC_API_AUDIENCE! } });
                 const res = await axios.get(`${process.env.NEXT_PUBLIC_API_BASE_URL}/api/documents/${doc.id}/download-url`, { headers: { Authorization: `Bearer ${token}` } });
-                if (res.data?.url) window.open(res.data.url, '_blank');
+                if (res.data?.url) window.open(res.data.url, '_blank', 'noopener,noreferrer');
             } catch { toaster.create({ title: 'Erro ao gerar link.', type: 'error' }); }
             finally { setLoadingDocId(null); }
         } else {
-            window.open(doc.url, '_blank');
+            window.open(doc.url, '_blank', 'noopener,noreferrer');
         }
     };
 
