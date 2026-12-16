@@ -54,8 +54,28 @@ describe('ApprovalDialog: cadastros importados do Legal One', () => {
 
         await waitFor(() => expect(axiosMock.patch).toHaveBeenCalled());
         expect(axiosMock.patch.mock.calls[0][0]).toContain('/api/management/users/user-1/approve');
-        expect(axiosMock.patch.mock.calls[0][1]).toEqual({ shadowUserIds: ['shadow-2'] });
+        expect(axiosMock.patch.mock.calls[0][1]).toEqual({
+            shadowUserIds: ['shadow-2'], reviewedDocument: '12345678900', confirmSharedDocument: false,
+        });
         await waitFor(() => expect(onUpdateSuccess).toHaveBeenCalled());
         expect(toast.create.mock.calls[0][0].description).toContain('2 cadastros importados');
+    });
+
+    it('CPF de outra conta aprovada: avisa e só aprova com a confirmação', async () => {
+        axiosMock.patch.mockRejectedValueOnce({ response: { data: { error: 'Já existe uma conta aprovada com este CPF/CNPJ.', code: 'DOCUMENT_IN_USE' } } });
+        const onUpdateSuccess = vi.fn();
+        render(
+            <ChakraProvider value={defaultSystem}>
+                <ApprovalDialog user={user} isOpen onClose={() => {}} onUpdateSuccess={onUpdateSuccess} />
+            </ChakraProvider>
+        );
+
+        fireEvent.click(await screen.findByText(/Aprovar e Ativar Acesso/));
+        expect(await screen.findByText(/Já existe uma conta aprovada/)).toBeTruthy();
+        expect(onUpdateSuccess).not.toHaveBeenCalled();
+
+        fireEvent.click(await screen.findByText(/Aprovar mesmo assim/));
+        await waitFor(() => expect(onUpdateSuccess).toHaveBeenCalled());
+        expect(axiosMock.patch.mock.calls[1][1]).toMatchObject({ confirmSharedDocument: true });
     });
 });

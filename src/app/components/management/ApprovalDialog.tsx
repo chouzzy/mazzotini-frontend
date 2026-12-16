@@ -58,10 +58,12 @@ export function ApprovalDialog({ user, isOpen, onClose, onUpdateSuccess }: Appro
     const [isLoading, setIsLoading] = useState(false);
     const [rejectionReason, setRejectionReason] = useState('');
     const [shadowUserIds, setShadowUserIds] = useState<string[]>([]);
+    // Mensagem da API quando outra conta aprovada tem o mesmo CPF/CNPJ: aprovar passa a ser uma confirmação
+    const [sharedDocumentNotice, setSharedDocumentNotice] = useState<string | null>(null);
     const { getAccessTokenSilently } = useAuth0();
 
     // A escolha dos cadastros de nome parecido vale só para o usuário aberto.
-    useEffect(() => { setShadowUserIds([]); }, [user?.id]);
+    useEffect(() => { setShadowUserIds([]); setSharedDocumentNotice(null); }, [user?.id, user?.cpfOrCnpj, isOpen]);
 
     const handleApprove = async () => {
         if (!user) return;
@@ -70,7 +72,12 @@ export function ApprovalDialog({ user, isOpen, onClose, onUpdateSuccess }: Appro
             const token = await getAccessTokenSilently({ authorizationParams: { audience: process.env.NEXT_PUBLIC_API_AUDIENCE! } });
             const { data } = await axios.patch<{ merged?: unknown[]; legalOneWarnings?: string[] }>(
                 `${process.env.NEXT_PUBLIC_API_BASE_URL}/api/management/users/${user.id}/approve`,
-                { shadowUserIds },
+                {
+                    shadowUserIds,
+                    // O documento conferido nesta tela: se o cadastro mudou depois, a API não aprova
+                    reviewedDocument: user.cpfOrCnpj ?? '',
+                    confirmSharedDocument: sharedDocumentNotice !== null,
+                },
                 { headers: { Authorization: `Bearer ${token}` } }
             );
             const mergedCount = data?.merged?.length ?? 0;
@@ -90,7 +97,10 @@ export function ApprovalDialog({ user, isOpen, onClose, onUpdateSuccess }: Appro
             }
             onUpdateSuccess();
         } catch (error: any) {
-            console.error("Erro ao aprovar perfil:", error);
+            if (error.response?.data?.code === 'DOCUMENT_IN_USE') {
+                setSharedDocumentNotice(error.response.data.error);
+                return;
+            }
             toaster.create({ title: "Erro ao Aprovar", description: error.response?.data?.error || "Tente novamente.", type: "error" });
         } finally {
             setIsLoading(false);
@@ -110,7 +120,6 @@ export function ApprovalDialog({ user, isOpen, onClose, onUpdateSuccess }: Appro
             toaster.create({ title: "Perfil Rejeitado", description: `O perfil de ${user.name} foi rejeitado.`, type: "success" });
             onUpdateSuccess();
         } catch (error: any) {
-            console.error("Erro ao rejeitar perfil:", error);
             toaster.create({ title: "Erro ao Rejeitar", description: error.response?.data?.error || "Tente novamente.", type: "error" });
         } finally {
             setIsLoading(false);
@@ -141,8 +150,8 @@ export function ApprovalDialog({ user, isOpen, onClose, onUpdateSuccess }: Appro
                             <Flex align="center" gap={3} flexDir="column" w="100%" pb={4} borderBottom="1px solid" borderColor="gray.700">
                                 <Avatar.Root size="2xl" boxSize={28}>
                                     <Avatar.Fallback name={user.name} />
-                                    {/* Usa a foto de perfil ou gera um avatar profissional */}
-                                    <Avatar.Image src={user.profilePictureUrl || `https://api.dicebear.com/7.x/initials/svg?seed=${user.name}&backgroundColor=4f46e5&textColor=ffffff`} />
+                                    {/* Sem foto, ficam as iniciais, geradas aqui mesmo */}
+                                    <Avatar.Image src={user.profilePictureUrl || undefined} />
                                 </Avatar.Root>
                                 <VStack gap={0} align="center">
                                     <Heading size="md">{user.name}</Heading>
@@ -268,12 +277,17 @@ export function ApprovalDialog({ user, isOpen, onClose, onUpdateSuccess }: Appro
                                         rows={2}
                                     />
                                 </Field.Root>
+                                {sharedDocumentNotice && (
+                                    <Box role="alert" p={3} bg="orange.900" borderRadius="md" border="1px solid" borderColor="orange.600">
+                                        <Text fontSize="sm">{sharedDocumentNotice}</Text>
+                                    </Box>
+                                )}
                                 <Flex justify="flex-end" gap={3}>
                                     <Button colorPalette="red" onClick={handleReject} variant="solid">
                                         <Icon as={PiXCircle} /> Rejeitar Perfil
                                     </Button>
                                     <Button colorPalette="green" onClick={handleApprove}>
-                                        <Icon as={PiCheckCircle} /> Aprovar e Ativar Acesso
+                                        <Icon as={PiCheckCircle} /> {sharedDocumentNotice ? 'Aprovar mesmo assim' : 'Aprovar e Ativar Acesso'}
                                     </Button>
                                 </Flex>
                             </VStack>
