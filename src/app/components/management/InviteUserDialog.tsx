@@ -71,7 +71,6 @@ export function InviteUserDialog({ isOpen, onClose, onInviteSuccess }: InviteUse
             );
 
             // Guarda o link recebido no estado para exibir a tela de sucesso
-            console.log("Link de convite gerado:", response.data);
             setGeneratedLink(response.data.ticketUrl.ticketUrl);
             onInviteSuccess(); // Atualiza a lista de utilizadores em segundo plano
 

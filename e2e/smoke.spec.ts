@@ -17,7 +17,7 @@ import { test, expect } from '@playwright/test';
 
 // Rotas a testar.
 // Para rotas dinâmicas (ex: /editar), use um legalOneId real e estável do banco.
-// O ID 4680 é o processo 0033246-68.1998.8.26.0224, usado como fixture de smoke.
+// O ID 4680 é o processo 0000000-00.2000.8.26.0000, usado como fixture de smoke.
 const ROUTES = [
     { path: '/dashboard', name: 'Dashboard' },
     { path: '/processos', name: 'Lista de Processos' },

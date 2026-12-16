@@ -457,7 +457,6 @@ export default function EditUserPage() {
     const profileKey = useMemo(() => userData ? JSON.stringify({ ...userData, investments: undefined }) : null, [userData]);
     useEffect(() => {
         if (userData) {
-            console.log("Dados do usuário carregados:", userData);
             reset({
                 ...userData,
                 birthDate: userData.birthDate ? new Date(userData.birthDate).toISOString().split('T')[0] : '',
@@ -1165,7 +1164,7 @@ export default function EditUserPage() {
                                                     size="xs"
                                                     variant='solid'
                                                     colorPalette="blue"
-                                                    onClick={() => window.open(url, '_blank')}
+                                                    onClick={() => window.open(url, '_blank', 'noopener,noreferrer')}
                                                     type="button"
                                                 >
                                                     <Icon as={PiEye} /> Visualizar

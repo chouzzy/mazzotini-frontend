@@ -177,7 +177,7 @@ function DocumentsList({ index, control, userId, getValues, setValue }: {
                                     <Text fontSize="xs" truncate maxW="220px">{fileName}</Text>
                                 </HStack>
                                 <HStack gap={1}>
-                                    <IconButton size="xs" variant="solid" colorPalette="gray" aria-label="Ver" onClick={() => window.open(url, '_blank')} type="button">
+                                    <IconButton size="xs" variant="solid" colorPalette="gray" aria-label="Ver" onClick={() => window.open(url, '_blank', 'noopener,noreferrer')} type="button">
                                         <Icon as={PiEye} />
                                     </IconButton>
                                     <IconButton size="xs" variant="solid" colorPalette="red" aria-label="Remover" onClick={() => handleRemove(url)} type="button">

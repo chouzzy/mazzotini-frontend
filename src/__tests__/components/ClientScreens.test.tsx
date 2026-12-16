@@ -50,7 +50,7 @@ describe('PrivateDocumentsSection', () => {
         await click(downloadButtons()[0]);
 
         expect(axiosMock.get.mock.calls[0][0]).toMatch(/\/api\/documents\/doc-1\/download-url$/);
-        await waitFor(() => expect(window.open).toHaveBeenCalledWith('https://exemplo.com/gerado.pdf', '_blank'));
+        await waitFor(() => expect(window.open).toHaveBeenCalledWith('https://exemplo.com/gerado.pdf', '_blank', 'noopener,noreferrer'));
     });
 
     it('documento enviado pelo cliente abre pela URL dele, sem pedir link ao Legal One', async () => {
@@ -59,7 +59,7 @@ describe('PrivateDocumentsSection', () => {
 
         await click(downloadButtons()[0]);
 
-        expect(window.open).toHaveBeenCalledWith('https://exemplo.com/comprovante.pdf', '_blank');
+        expect(window.open).toHaveBeenCalledWith('https://exemplo.com/comprovante.pdf', '_blank', 'noopener,noreferrer');
         expect(axiosMock.get).not.toHaveBeenCalled();
     });
 

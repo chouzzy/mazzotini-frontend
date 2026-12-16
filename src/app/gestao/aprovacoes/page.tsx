@@ -12,13 +12,11 @@ import { UserProfile } from '@/types';
 import { ApprovalDialog } from '@/app/components/management/ApprovalDialog';
 import { ProfileChangeDialog } from '@/app/components/management/ProfileChangeDialog';
 import { RoleGuard } from '@/app/components/auth/RoleGuard';
-import { useAuth0 } from '@auth0/auth0-react';
 
 export default function ApprovalQueuePage() {
     const { data: pendingUsers, isLoading, error, mutate } = useApi<UserProfile[]>('/api/management/pending-users');
     const { data: profileChanges, isLoading: isLoadingChanges, mutate: mutateChanges } = useApi<any[]>('/api/management/profile-changes');
 
-    const { user: auth0user } = useAuth0();
 
     // Novos cadastros
     const { open: openApproval, onOpen: onOpenApproval, onClose: onCloseApproval } = useDisclosure();
@@ -86,7 +84,7 @@ export default function ApprovalQueuePage() {
                                                 <Flex align="center" gap={3}>
                                                     <Avatar.Root size="sm">
                                                         <Avatar.Fallback name={user.name} />
-                                                        <Avatar.Image src={user.profilePictureUrl || auth0user?.picture} />
+                                                        <Avatar.Image src={user.profilePictureUrl || undefined} />
                                                     </Avatar.Root>
                                                     <VStack align="start" gap={0}>
                                                         <Text fontWeight="medium">{user.name}</Text>
