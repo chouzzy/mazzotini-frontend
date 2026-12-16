@@ -233,6 +233,9 @@ export default function AssetDetailsPage() {
 
   if (!asset) return <Text>Nenhum dado de processo para exibir.</Text>;
 
+  // O associado vê os documentos só dos processos em que ele próprio é o cliente
+  const ownsAsset = !!myProfile?.id && asset.investors.some(inv => inv.user?.id === myProfile.id);
+
   return (
     <VStack align="stretch" gap={8} minW={0}>
       <Toaster />
@@ -240,7 +243,7 @@ export default function AssetDetailsPage() {
       {isInvestor && myProfile?.id && (
         <AssociateSection asset={asset} myUserId={myProfile.id} onUpdate={mutate} />
       )}
-      <AssetTabs asset={asset} hideDocuments={isRawAssociate} hideCalculator={!isAdmin} onRefresh={mutate} />
+      <AssetTabs asset={asset} hideDocuments={isRawAssociate && !ownsAsset} hideCalculator={!isAdmin} onRefresh={mutate} />
     </VStack>
   );
 }

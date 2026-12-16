@@ -33,7 +33,7 @@ import { useAuth0 } from '@auth0/auth0-react';
 import { usePathname, useRouter } from 'next/navigation';
 import { UserAvatar } from './UserAvatar';
 import { headerData } from '@/app/data/header';
-import { SideBarItems } from '@/app/data/sideBar';
+import { getVisibleSideBarItems } from '@/app/data/sideBar';
 import { translateRole } from '@/utils/masks';
 import { NotificationsMenu } from '../notifications/NotificationsMenu';
 import { useApi } from '@/hooks/useApi';
@@ -48,17 +48,8 @@ interface NavItemProps {
 
 const SidebarContent = ({ onClose }: { onClose: () => void }) => {
     const { data: myProfile } = useApi<{ role: string }>('/api/users/me');
-    const { viewMode } = useViewMode();
-    const userRole = myProfile?.role;
-
-    // Papel efetivo considera o view mode para usuários dual-role
-    const effectiveRole = (userRole === 'ASSOCIATE' && viewMode === 'client') ? 'INVESTOR' : userRole;
-
-    const visibleItems = SideBarItems.filter(link => {
-        if (link.roles && (!effectiveRole || !link.roles.includes(effectiveRole))) return false;
-        if (link.hideForRoles && effectiveRole && link.hideForRoles.includes(effectiveRole)) return false;
-        return true;
-    });
+    const { viewMode, isDualRole } = useViewMode();
+    const visibleItems = getVisibleSideBarItems(myProfile?.role, viewMode, isDualRole);
 
     return (
         <Flex
@@ -180,7 +171,7 @@ function ViewModeToggle() {
             title={isClientView ? 'Alternar para Área do Associado' : 'Alternar para Área do Cliente'}
         >
             <Icon as={PiArrowsLeftRight} />
-            <HStack gap={1} display={{ base: 'none', md: 'flex' }}>
+            <HStack gap={1}>
                 <Text
                     fontSize="xs"
                     fontWeight={!isClientView ? 'bold' : 'normal'}
@@ -203,6 +194,7 @@ function ViewModeToggle() {
 
 export const HeaderNav = ({ onOpen, ...rest }: { onOpen: () => void } & FlexProps) => {
     const { isAuthenticated, loginWithRedirect } = useAuth0();
+    const { isDualRole } = useViewMode();
     return (
         <Flex
             px={{ base: 4, md: 8 }}
@@ -226,9 +218,12 @@ export const HeaderNav = ({ onOpen, ...rest }: { onOpen: () => void } & FlexProp
             >
                 <PiList />
             </IconButton>
-            <Text display={{ base: 'flex', md: 'none' }} fontSize="2xl" fontWeight="bold">
-                Mazzotini
-            </Text>
+            {/* No celular, o botão Associado/Cliente ocupa o lugar do nome: os dois não cabem */}
+            {!isDualRole && (
+                <Text display={{ base: 'flex', md: 'none' }} fontSize="2xl" fontWeight="bold">
+                    Mazzotini
+                </Text>
+            )}
 
             {isAuthenticated ? (
                 <HStack gap={2}>

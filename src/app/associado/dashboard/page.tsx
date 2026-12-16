@@ -12,6 +12,7 @@ import { AuthenticationGuard } from '@/app/components/auth/AuthenticationGuard';
 import Link from 'next/link';
 import { useMemo } from 'react';
 import { isActiveStatus } from '@/utils/assetStatus';
+import { OwnCreditsNotice } from '@/app/components/associate/OwnCreditsNotice';
 
 interface AssociateProcessRow {
     investmentId: string;
@@ -38,6 +39,7 @@ function AssociateDashboardContent() {
     const firstName = user?.name?.split(' ')[0] || 'Associado';
 
     const { data: rows, isLoading } = useApi<AssociateProcessRow[]>('/api/associate/processes');
+    const { data: ownCredits } = useApi<unknown[]>('/api/investments/me');
 
     const stats = useMemo(() => {
         if (!rows) return { clients: 0, processes: 0, active: 0 };
@@ -59,6 +61,8 @@ function AssociateDashboardContent() {
                     Este é o resumo da sua área como associado.
                 </Text>
             </VStack>
+
+            {!!ownCredits?.length && <OwnCreditsNotice count={ownCredits.length} />}
 
             <Flex gap={4} wrap="wrap">
                 <KPICard label="Clientes vinculados" value={stats.clients} icon={PiUsersThree} color="brand" />

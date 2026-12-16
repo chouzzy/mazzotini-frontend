@@ -25,6 +25,7 @@ import { Pagination } from '@/components/ui/Pagination';
 import { EmptyState } from '../components/dashboard/EmptyState';
 
 import { useApi } from '@/hooks/useApi';
+import { onlyOwnAssets } from '@/utils/ownCredits';
 import { 
     PiWarningCircle, 
     PiPlusCircle, 
@@ -46,10 +47,6 @@ interface PaginatedResponse {
 
 const formatCurrency = (value: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value);
 
-// Gestão de Processos é tela de admin/operador: mostra o status interno real,
-// porque essa página é justamente a fila de trabalho de quem corrige as falhas.
-const translateStatus = (status: string) => getStatusLabel(status, 'internal');
-const getStatusColorScheme = (status: string) => getStatusColor(status, 'internal');
 
 export default function OperatorAssetsPage() {
     const { user } = useAuth0();
@@ -75,12 +72,18 @@ export default function OperatorAssetsPage() {
         setPage(1);
     }, [filterStatus, filterType]);
 
-    const { data: myProfile } = useApi<{ role: string; name: string }>('/api/users/me');
+    const { data: myProfile } = useApi<{ id: string; role: string; name: string }>('/api/users/me');
     const isAdminOrOperator = myProfile?.role === 'ADMIN' || myProfile?.role === 'OPERATOR';
 
-    const { data, isLoading, error, mutate } = useApi<PaginatedResponse>(
-        `/api/assets?page=${page}&limit=${limit}&status=${filterStatus}&search=${debouncedSearch}&type=${filterType}`
+    // Para o associado, a API mistura processos de clientes com os créditos dele. Aqui ele vê só os
+    // próprios, então a lista vem inteira e a paginação é feita na tela.
+    const isAssociate = myProfile?.role === 'ASSOCIATE';
+    const { data, isLoading: isLoadingAssets, error, mutate } = useApi<PaginatedResponse>(
+        myProfile
+            ? `/api/assets?page=${isAssociate ? 1 : page}&limit=${isAssociate ? 999 : limit}&status=${filterStatus}&search=${debouncedSearch}&type=${filterType}`
+            : null
     );
+    const isLoading = isLoadingAssets || !myProfile;
 
     if (error) {
         return (
@@ -95,9 +98,18 @@ export default function OperatorAssetsPage() {
         )
     }
 
-    const assets = data?.items || [];
-    const meta = data?.meta;
+    const ownAssets = isAssociate ? onlyOwnAssets(data?.items || [], myProfile?.id) : [];
+    const assets = isAssociate ? ownAssets.slice((page - 1) * limit, page * limit) : data?.items || [];
+    const meta = isAssociate
+        ? { total: ownAssets.length, totalPages: Math.ceil(ownAssets.length / limit) }
+        : data?.meta;
     const tableBgColor = 'gray.900';
+
+    // Admin e operador veem o status interno real, porque esta página é a fila de trabalho de quem
+    // corrige as falhas. O associado vê o rótulo de cliente.
+    const audience = isAssociate ? 'client' : 'internal';
+    const translateStatus = (status: string) => getStatusLabel(status, audience);
+    const getStatusColorScheme = (status: string) => getStatusColor(status, audience);
 
     return (
         <VStack gap={8} align="stretch">
@@ -106,10 +118,12 @@ export default function OperatorAssetsPage() {
                     <Box w='100%'>
                         <Flex align="center" gap={2} w='100%'>
                             <PiPresentationChartDuotone color='#B8A76E' size={24} />
-                            <Heading as="h1" size="xl">GESTÃO DE PROCESSOS</Heading>
+                            <Heading as="h1" size="xl">{isAssociate ? 'MEUS PROCESSOS' : 'GESTÃO DE PROCESSOS'}</Heading>
                         </Flex>
                         <Text color="gray.400" mt={2}>
-                            Visualize, pesquise e gerencie todos os processos de crédito da plataforma.
+                            {isAssociate
+                                ? 'Os processos em que você é o cliente. Os dos seus clientes ficam em "Meus Clientes".'
+                                : 'Visualize, pesquise e gerencie todos os processos de crédito da plataforma.'}
                         </Text>
                     </Box>
                 </Flex>
@@ -169,7 +183,7 @@ export default function OperatorAssetsPage() {
                         onFilterChange={setFilterStatus}
                         onSearch={setSearchQuery}
                         onTypeChange={setFilterType}
-                        showInternalStatuses
+                        showInternalStatuses={!isAssociate}
                     />
 
                     <Box position="relative" overflowX="auto" borderRadius="md" mt={4} minH="200px">
@@ -182,7 +196,9 @@ export default function OperatorAssetsPage() {
                         {assets.length === 0 && !isLoading && !debouncedSearch && !filterStatus && filterType === 'ALL' ? (
                             <EmptyState
                                 title="Nenhum processo Registrado"
-                                description="Ainda não há nenhum processo de crédito no sistema. Comece por registrar o primeiro."
+                                description={isAssociate
+                                    ? 'Você ainda não tem créditos próprios vinculados.'
+                                    : 'Ainda não há nenhum processo de crédito no sistema. Comece por registrar o primeiro.'}
                                 buttonLabel={isAdminOrOperator ? "Registrar Primeiro processo" : undefined}
                                 buttonHref={isAdminOrOperator ? "/processos/novo" : undefined}
                             />
