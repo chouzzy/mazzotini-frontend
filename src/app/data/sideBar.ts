@@ -45,8 +45,8 @@ const SideBarItems: SideBarItem[] = [
 
 /** Itens do menu para o papel. `isDualRole`: associado que também tem créditos próprios. */
 function getVisibleSideBarItems(role: string | undefined, viewMode: 'associate' | 'client', isDualRole: boolean) {
-    // Papel efetivo considera o view mode para usuários dual-role
-    const effectiveRole = (role === 'ASSOCIATE' && viewMode === 'client') ? 'INVESTOR' : role;
+    // O modo "Cliente" fica guardado no navegador: só vale para quem tem o botão de voltar (dual-role)
+    const effectiveRole = (role === 'ASSOCIATE' && isDualRole && viewMode === 'client') ? 'INVESTOR' : role;
 
     return SideBarItems.filter(item => {
         if (item.showForOwnCredits && role === 'ASSOCIATE' && isDualRole) return true;

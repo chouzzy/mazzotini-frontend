@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { onlyOwnAssets, onlyOwnFolders } from '@/utils/ownCredits';
+import { countListedCredits, hasAssociateRole, onlyOwnAssets, onlyOwnFolders, paginate } from '@/utils/ownCredits';
 import { getVisibleSideBarItems } from '@/app/data/sideBar';
 import { AssetSummary } from '@/types/api';
 
@@ -32,6 +32,29 @@ describe('créditos próprios do associado', () => {
     });
 });
 
+describe('quem é associado e o que é contado', () => {
+    const token = (...roles: string[]) => ({ 'https://mazzotini.awer.co/roles': roles });
+
+    it('reconhece o associado pelo perfil ou pelo token, nunca a equipe do escritório', () => {
+        expect(hasAssociateRole('ASSOCIATE', undefined)).toBe(true);
+        // A aprovação grava INVESTOR no banco, e o token continua com o papel de associado
+        expect(hasAssociateRole('INVESTOR', token('ASSOCIATE'))).toBe(true);
+        expect(hasAssociateRole('INVESTOR', token('INVESTOR'))).toBe(false);
+        expect(hasAssociateRole('ADMIN', token('ADMIN', 'ASSOCIATE'))).toBe(false);
+    });
+
+    it('a contagem ignora o crédito que a lista ainda esconde', () => {
+        expect(countListedCredits([{ status: 'Ativo' }, { status: 'PENDING_ENRICHMENT' }, { status: 'FAILED_ENRICHMENT' }])).toBe(1);
+        expect(countListedCredits(undefined)).toBe(0);
+    });
+
+    it('a paginação na tela devolve a página e o total', () => {
+        const result = paginate([1, 2, 3], 2, 2);
+        expect(result.items).toEqual([3]);
+        expect(result.meta).toMatchObject({ total: 3, totalPages: 2 });
+    });
+});
+
 describe('menu do associado', () => {
     const hrefs = (...args: Parameters<typeof getVisibleSideBarItems>) => getVisibleSideBarItems(...args).map(i => i.href);
 
@@ -46,6 +69,10 @@ describe('menu do associado', () => {
         expect(menu).toContain('/associado');
         expect(menu).not.toContain('/processos');
         expect(menu).not.toContain('/meus-documentos');
+    });
+
+    it('sem créditos próprios, o modo cliente guardado no navegador não prende no menu de cliente', () => {
+        expect(hrefs('ASSOCIATE', 'client', false)).toEqual(hrefs('ASSOCIATE', 'associate', false));
     });
 
     it('no modo cliente, o menu é o do cliente', () => {

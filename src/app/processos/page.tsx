@@ -25,7 +25,7 @@ import { Pagination } from '@/components/ui/Pagination';
 import { EmptyState } from '../components/dashboard/EmptyState';
 
 import { useApi } from '@/hooks/useApi';
-import { onlyOwnAssets } from '@/utils/ownCredits';
+import { hasAssociateRole, onlyOwnAssets, paginate } from '@/utils/ownCredits';
 import { 
     PiWarningCircle, 
     PiPlusCircle, 
@@ -77,7 +77,7 @@ export default function OperatorAssetsPage() {
 
     // Para o associado, a API mistura processos de clientes com os créditos dele. Aqui ele vê só os
     // próprios, então a lista vem inteira e a paginação é feita na tela.
-    const isAssociate = myProfile?.role === 'ASSOCIATE';
+    const isAssociate = hasAssociateRole(myProfile?.role, user);
     const { data, isLoading: isLoadingAssets, error, mutate } = useApi<PaginatedResponse>(
         myProfile
             ? `/api/assets?page=${isAssociate ? 1 : page}&limit=${isAssociate ? 999 : limit}&status=${filterStatus}&search=${debouncedSearch}&type=${filterType}`
@@ -98,16 +98,14 @@ export default function OperatorAssetsPage() {
         )
     }
 
-    const ownAssets = isAssociate ? onlyOwnAssets(data?.items || [], myProfile?.id) : [];
-    const assets = isAssociate ? ownAssets.slice((page - 1) * limit, page * limit) : data?.items || [];
-    const meta = isAssociate
-        ? { total: ownAssets.length, totalPages: Math.ceil(ownAssets.length / limit) }
-        : data?.meta;
+    const list = isAssociate && data ? paginate(onlyOwnAssets(data.items, myProfile?.id), page, limit) : data;
+    const assets = list?.items || [];
+    const meta = list?.meta;
     const tableBgColor = 'gray.900';
 
     // Admin e operador veem o status interno real, porque esta página é a fila de trabalho de quem
-    // corrige as falhas. O associado vê o rótulo de cliente.
-    const audience = isAssociate ? 'client' : 'internal';
+    // corrige as falhas. O cliente e o associado veem o rótulo de cliente.
+    const audience = isAdminOrOperator ? 'internal' : 'client';
     const translateStatus = (status: string) => getStatusLabel(status, audience);
     const getStatusColorScheme = (status: string) => getStatusColor(status, audience);
 
@@ -183,7 +181,7 @@ export default function OperatorAssetsPage() {
                         onFilterChange={setFilterStatus}
                         onSearch={setSearchQuery}
                         onTypeChange={setFilterType}
-                        showInternalStatuses={!isAssociate}
+                        showInternalStatuses={isAdminOrOperator}
                     />
 
                     <Box position="relative" overflowX="auto" borderRadius="md" mt={4} minH="200px">

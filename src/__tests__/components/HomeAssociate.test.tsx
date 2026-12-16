@@ -44,6 +44,12 @@ describe('Home do associado', () => {
         expect(screen.getByText('Você também tem créditos próprios').closest('a')).toHaveAttribute('href', '/processos');
     });
 
+    it('o aviso conta só os processos que a lista mostra', () => {
+        api.investments = [{ status: 'Ativo' }, { status: 'PENDING_ENRICHMENT' }];
+        renderHome();
+        expect(screen.getByText(/Veja o seu processo/)).toBeInTheDocument();
+    });
+
     it('no modo Cliente, mostra a carteira própria', () => {
         api.investments = [{ status: 'Ativo' }];
         api.viewMode = 'client';
