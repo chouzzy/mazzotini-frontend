@@ -63,6 +63,14 @@ describe('PrivateDocumentsSection', () => {
         expect(axiosMock.get).not.toHaveBeenCalled();
     });
 
+    it('documento marcado com #Diversos aparece com o nome do tipo', () => {
+        api.docs = [{ ...fromLegalOne, name: 'Relatório anual', category: 'DIVERSOS' }];
+        wrap(<PrivateDocumentsSection />);
+
+        expect(screen.getByText('Diversos')).toBeTruthy();
+        expect(screen.queryByText('DIVERSOS')).toBeNull();
+    });
+
     it('a falha ao gerar o link aparece para o cliente', async () => {
         api.docs = [fromLegalOne];
         axiosMock.get.mockRejectedValue({ response: { data: { error: 'Sem permissão para acessar este documento.' } } });

@@ -905,8 +905,8 @@ function ConfiguracoesContent() {
                         <Text fontSize="sm" color="gray.400">
                             Sincroniza os documentos do GED anexados aos contratos no Legal One e os leva para a área
                             privada do cliente em <strong>Meus Documentos</strong>, conforme a hashtag do tipo:
-                            #Cessão, #HO (honorários), #Orientação Financeira, #Orientação Fiscal, #Comprovantes e
-                            #Nfs-e (notas fiscais). O cliente é localizado pelo CPF/CNPJ do contato vinculado.
+                            #Cessão, #HO (honorários), #Orientação Financeira, #Orientação Fiscal, #Comprovantes,
+                            #Nfs-e (notas fiscais) e #Diversos. O cliente é localizado pelo CPF/CNPJ do contato vinculado.
                         </Text>
                         <Text fontSize="xs" color="gray.500" mt={2}>
                             Roda sozinha todos os dias às 5h. Use o botão para não esperar.
