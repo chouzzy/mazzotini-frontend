@@ -63,6 +63,10 @@ const PROCESSUAL_CATEGORIES = createListCollection({ items: [
     { label: 'Outro Processual', value: 'OUTRO_PROCESSUAL' },
 ]});
 
+/** Grupo do documento na seção privada: tipo que a tela não conhece vai para "Diversos", em vez de sumir. */
+const privadoGroup = (category?: string | null) =>
+    PRIVADO_CATEGORIES.items.some(c => c.value === category) ? category : 'DIVERSOS';
+
 // ── SectionCard ───────────────────────────────────────────────────────────────
 
 function SectionCard({ icon, iconColor, title, titleColor, description, count, children }: {
@@ -216,7 +220,7 @@ function PrivadoSection({ asset, docs, isAdminOrOperator, onDelete, onDownload, 
         <SectionCard
             icon={PiLockKey} iconColor="yellow.400"
             title="Documentos Privados e Financeiros" titleColor="yellow.300"
-            description="Cessão, honorários, orientações e comprovantes. Cada documento é privado por cliente."
+            description="Cessão, honorários, orientações, comprovantes, notas fiscais e outros. Cada documento é privado por cliente."
             count={docs.length}
         >
             {/* Seletor de cliente */}
@@ -269,7 +273,7 @@ function PrivadoSection({ asset, docs, isAdminOrOperator, onDelete, onDownload, 
             ) : (
                 <Accordion.Root multiple collapsible variant="plain">
                     {PRIVADO_CATEGORIES.items.map((cat, i) => {
-                        const catDocs = visibleDocs.filter(d => d.category === cat.value);
+                        const catDocs = visibleDocs.filter(d => privadoGroup(d.category) === cat.value);
                         const isLast = i === PRIVADO_CATEGORIES.items.length - 1;
                         return (
                             <Accordion.Item key={cat.value} value={cat.value}
