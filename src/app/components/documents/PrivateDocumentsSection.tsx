@@ -20,6 +20,7 @@ const CATEGORY_LABELS: Record<string, string> = {
     ORIENTACAO_FISCAL:     'Orientação Fiscal',
     NOTA_FISCAL:           'Nota Fiscal',
     COMPROVANTE:           'Comprovante',
+    DIVERSOS:              'Diversos',
 };
 
 function DocRow({ doc }: { doc: PrivateDocument }) {

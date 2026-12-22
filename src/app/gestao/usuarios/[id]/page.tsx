@@ -112,6 +112,7 @@ const SECTION_CATEGORIES = createListCollection({
         { label: 'Privado/Financeiro — Orientação Fiscal', value: 'PRIVADO_FINANCEIRO|ORIENTACAO_FISCAL' },
         { label: 'Privado/Financeiro — Comprovantes', value: 'PRIVADO_FINANCEIRO|COMPROVANTE' },
         { label: 'Privado/Financeiro — Notas Fiscais', value: 'PRIVADO_FINANCEIRO|NOTA_FISCAL' },
+        { label: 'Privado/Financeiro — Diversos', value: 'PRIVADO_FINANCEIRO|DIVERSOS' },
         { label: 'Processual — Sentença', value: 'PROCESSUAL|SENTENCA' },
         { label: 'Processual — Despacho', value: 'PROCESSUAL|DESPACHO' },
         { label: 'Processual — Outro', value: 'PROCESSUAL|OUTRO_PROCESSUAL' },
