@@ -1,7 +1,7 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { ChakraProvider, defaultSystem } from '@chakra-ui/react';
-import { vi, describe, it, expect, beforeEach } from 'vitest';
+import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 
 // Estado das chamadas simuladas. Dados fictícios.
 const auth = vi.hoisted(() => ({ logout: vi.fn(), getAccessTokenSilently: vi.fn(async () => 'token-ficticio') }));
@@ -81,5 +81,35 @@ describe('PrivateDocumentsSection', () => {
         await waitFor(() => expect(toasts.create).toHaveBeenCalledWith(expect.objectContaining({
             type: 'error', description: 'Sem permissão para acessar este documento.',
         })));
+    });
+
+    it('resposta sem o link vira erro, em vez de abrir uma aba vazia', async () => {
+        api.docs = [fromLegalOne];
+        axiosMock.get.mockResolvedValue({ data: {} });
+        wrap(<PrivateDocumentsSection />);
+
+        await click(downloadButtons()[0]);
+
+        expect(toasts.create).toHaveBeenCalledWith(expect.objectContaining({ type: 'error' }));
+        expect(window.open).not.toHaveBeenCalled();
+    });
+
+    describe('link que demorou mais que a permissão do clique', () => {
+        beforeEach(() => { Object.defineProperty(navigator, 'userActivation', { value: { isActive: false }, configurable: true }); });
+        afterEach(() => { delete (navigator as any).userActivation; });
+
+        it('oferece um botão para abrir, porque o navegador bloquearia a aba', async () => {
+            api.docs = [fromLegalOne];
+            axiosMock.get.mockResolvedValue({ data: { url: 'https://exemplo.com/gerado.pdf' } });
+            wrap(<PrivateDocumentsSection />);
+
+            await click(downloadButtons()[0]);
+
+            expect(window.open).not.toHaveBeenCalled();
+            const { action } = toasts.create.mock.calls[0][0];
+            expect(action.label).toBe('Abrir documento');
+            action.onClick();
+            expect(window.open).toHaveBeenCalledWith('https://exemplo.com/gerado.pdf', '_blank', 'noopener,noreferrer');
+        });
     });
 });

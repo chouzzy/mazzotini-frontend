@@ -12,6 +12,7 @@ vi.mock('axios', () => ({ default: { get: vi.fn(), post: vi.fn(async () => ({ da
 vi.mock('@/components/ui/toaster', () => ({ Toaster: () => null, toaster: { create: vi.fn() } }));
 
 import { DocumentsTab } from '@/app/components/assets/tabs/DocumentsTab';
+import { toaster } from '@/components/ui/toaster';
 
 const privateDoc = (category: string) => ({
     id: `doc-${category}`, name: 'Relatório anual.pdf', url: '', section: 'PRIVADO_FINANCEIRO', category,
@@ -75,5 +76,35 @@ describe('DocumentsTab', () => {
         expect(form.get('section')).toBe('PRIVADO_FINANCEIRO');
         expect(form.get('category')).toBe('DIVERSOS');
         expect(form.get('investorUserId')).toBe('cliente-1');
+    });
+
+    describe('download', () => {
+        const legalDoc = (id: string) => ({ ...privateDoc('OUTRO'), id, name: `${id}.pdf`, section: 'JURIDICO' });
+
+        it('mostra a mensagem do backend quando o arquivo não vem', async () => {
+            const message = 'O arquivo está temporariamente indisponível. Aguarde um minuto e tente de novo.';
+            vi.mocked(axios.get).mockRejectedValueOnce({ response: { status: 503, data: { error: message } } });
+            renderTab([legalDoc('doc-1')]);
+            await act(async () => { fireEvent.click(screen.getAllByRole('button')[0]); });
+            expect(toaster.create).toHaveBeenCalledWith(expect.objectContaining({ type: 'error', description: message }));
+        });
+
+        // O link pode demorar: cada botão fica travado até o dele chegar, sem soltar os outros
+        it('dois downloads ao mesmo tempo carregam cada um no seu botão', async () => {
+            vi.spyOn(window, 'open').mockImplementation(() => null);
+            const answers: Array<(res: unknown) => void> = [];
+            vi.mocked(axios.get).mockImplementation(() => new Promise(resolve => { answers.push(resolve); }));
+            renderTab([legalDoc('doc-1'), legalDoc('doc-2')]);
+            const [first, second] = screen.getAllByRole('button');
+            await act(async () => { fireEvent.click(first); });
+            await act(async () => { fireEvent.click(second); });
+            await act(async () => { fireEvent.click(first); });
+            expect(axios.get).toHaveBeenCalledTimes(2);
+
+            await act(async () => { answers[0]({ data: { url: 'https://exemplo.com/1.pdf' } }); });
+            expect(window.open).toHaveBeenCalledWith('https://exemplo.com/1.pdf', '_blank', 'noopener,noreferrer');
+            expect(first).toBeEnabled();
+            expect(second).toBeDisabled();
+        });
     });
 });

@@ -16,6 +16,7 @@ import { useAuth0 } from '@auth0/auth0-react';
 import axios from 'axios';
 import { Toaster, toaster } from '@/components/ui/toaster';
 import { useApi } from '@/hooks/useApi';
+import { openDocument, openGeneratedDocument } from '@/utils/openDocument';
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 
@@ -92,12 +93,21 @@ function SectionCard({ icon, iconColor, title, titleColor, description, count, c
 
 // ── DocRow ────────────────────────────────────────────────────────────────────
 
-function DocRow({ doc, canDelete, onDelete, onDownload, loadingId }: {
-    doc: ProcessDocument; canDelete: boolean;
-    onDelete: (id: string) => void; onDownload: (doc: ProcessDocument) => void; loadingId: string | null;
+function DocRow({ doc, canDelete, onDelete }: {
+    doc: ProcessDocument; canDelete: boolean; onDelete: (id: string) => void;
 }) {
+    const [loading, setLoading] = useState(false);
+    const { getAccessTokenSilently } = useAuth0();
     const { icon: FileIcon, color } = getFileIcon(doc.name);
     const source = SOURCE_LABELS[doc.sourceType] ?? { label: doc.sourceType, color: 'gray' };
+
+    const handleDownload = async () => {
+        if (doc.sourceType !== 'LEGAL_ONE' || !doc.legalOneDocumentId) return openDocument(doc.url);
+        setLoading(true);
+        await openGeneratedDocument(doc.id, getAccessTokenSilently);
+        setLoading(false);
+    };
+
     return (
         <Flex
             alignItems="center"
@@ -117,7 +127,7 @@ function DocRow({ doc, canDelete, onDelete, onDownload, loadingId }: {
                     <Badge colorPalette="gray" variant="outline" size="sm" display={{ base: 'none', md: 'flex' }}>{CATEGORY_LABELS[doc.category] || doc.category}</Badge>
                 )}
                 <Button size="xs" variant="ghost" colorPalette="brand" cursor="pointer"
-                    loading={loadingId === doc.id} onClick={() => onDownload(doc)}>
+                    loading={loading} onClick={handleDownload}>
                     <Icon as={PiDownloadSimple} />
                 </Button>
                 {canDelete && (
@@ -197,11 +207,11 @@ function UploadInline({ legalOneId, section, categoryCollection, onSuccess }: {
 
 // ── PrivadoSection ────────────────────────────────────────────────────────────
 
-function PrivadoSection({ asset, docs, isAdminOrOperator, onDelete, onDownload, onRefresh, loadingId }: {
+function PrivadoSection({ asset, docs, isAdminOrOperator, onDelete, onRefresh }: {
     asset: DetailedCreditAsset; docs: ProcessDocument[];
     isAdminOrOperator: boolean; onDelete: (id: string) => void;
-    onDownload: (doc: ProcessDocument) => void; onRefresh: () => void;
-    loadingId: string | null; myUserId: string;
+    onRefresh: () => void;
+    myUserId: string;
 }) {
     const { getAccessTokenSilently } = useAuth0();
     const [selectedInvestorId, setSelectedInvestorId] = useState<string>('');
@@ -300,7 +310,7 @@ function PrivadoSection({ asset, docs, isAdminOrOperator, onDelete, onDownload, 
                                     ) : (
                                         catDocs.map(doc => (
                                             <DocRow key={doc.id} doc={doc} canDelete={isAdminOrOperator}
-                                                onDelete={onDelete} onDownload={onDownload} loadingId={loadingId} />
+                                                onDelete={onDelete} />
                                         ))
                                     )}
                                     {isAdminOrOperator && selectedInvestorId && (
@@ -347,7 +357,6 @@ function PrivadoSection({ asset, docs, isAdminOrOperator, onDelete, onDownload, 
 interface TabProps { asset: DetailedCreditAsset; onRefresh: () => void; }
 
 export function DocumentsTab({ asset, onRefresh }: TabProps) {
-    const [loadingDocId, setLoadingDocId] = useState<string | null>(null);
     const { getAccessTokenSilently } = useAuth0();
     const { data: myProfile, isLoading: isLoadingProfile } = useApi<{ role: string; id: string }>('/api/users/me');
 
@@ -358,20 +367,6 @@ export function DocumentsTab({ asset, onRefresh }: TabProps) {
     const juridicoDocs   = docs.filter(d => d.section === 'JURIDICO');
     const privadoDocs    = docs.filter(d => d.section === 'PRIVADO_FINANCEIRO');
     const processualDocs = docs.filter(d => d.section === 'PROCESSUAL');
-
-    const handleDownload = async (doc: ProcessDocument) => {
-        if (doc.sourceType === 'LEGAL_ONE' && doc.legalOneDocumentId) {
-            setLoadingDocId(doc.id);
-            try {
-                const token = await getAccessTokenSilently({ authorizationParams: { audience: process.env.NEXT_PUBLIC_API_AUDIENCE! } });
-                const res = await axios.get(`${process.env.NEXT_PUBLIC_API_BASE_URL}/api/documents/${doc.id}/download-url`, { headers: { Authorization: `Bearer ${token}` } });
-                if (res.data?.url) window.open(res.data.url, '_blank', 'noopener,noreferrer');
-            } catch { toaster.create({ title: 'Erro ao gerar link.', type: 'error' }); }
-            finally { setLoadingDocId(null); }
-        } else {
-            window.open(doc.url, '_blank', 'noopener,noreferrer');
-        }
-    };
 
     const handleDelete = async (documentId: string) => {
         try {
@@ -394,7 +389,7 @@ export function DocumentsTab({ asset, onRefresh }: TabProps) {
                 )}
                 {juridicoDocs.map(doc => (
                     <DocRow key={doc.id} doc={doc} canDelete={isAdminOrOperator}
-                        onDelete={handleDelete} onDownload={handleDownload} loadingId={loadingDocId} />
+                        onDelete={handleDelete} />
                 ))}
                 {isAdminOrOperator && (
                     <UploadInline legalOneId={asset.legalOneId!} section="JURIDICO"
@@ -404,8 +399,8 @@ export function DocumentsTab({ asset, onRefresh }: TabProps) {
 
             {/* Privados/Financeiros */}
             <PrivadoSection asset={asset} docs={privadoDocs} isAdminOrOperator={isAdminOrOperator}
-                onDelete={handleDelete} onDownload={handleDownload} onRefresh={onRefresh}
-                loadingId={loadingDocId} myUserId={myProfile?.id || ''} />
+                onDelete={handleDelete} onRefresh={onRefresh}
+                myUserId={myProfile?.id || ''} />
 
             {/* Processuais */}
             <SectionCard icon={PiGavel} iconColor="purple.400" title="Documentos Processuais"
@@ -416,7 +411,7 @@ export function DocumentsTab({ asset, onRefresh }: TabProps) {
                 )}
                 {processualDocs.map(doc => (
                     <DocRow key={doc.id} doc={doc} canDelete={isAdminOrOperator}
-                        onDelete={handleDelete} onDownload={handleDownload} loadingId={loadingDocId} />
+                        onDelete={handleDelete} />
                 ))}
                 {isAdminOrOperator && (
                     <UploadInline legalOneId={asset.legalOneId!} section="PROCESSUAL"
