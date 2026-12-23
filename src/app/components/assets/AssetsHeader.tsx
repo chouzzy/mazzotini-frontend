@@ -87,12 +87,12 @@ export function AssetHeader({ asset }: AssetHeaderProps) {
                 window.location.reload();
             }, 3000);
 
-        } catch (error) {
+        } catch (error: any) {
             toaster.create({
                 title: 'Erro na Sincronização',
-                description: 'Não foi possível buscar as atualizações. Tente novamente.',
+                description: error?.response?.data?.error || 'Não foi possível buscar as atualizações. Tente novamente.',
                 type: 'error',
-                duration: 5000,
+                duration: 9000,
                 closable: true,
             });
         } finally {
