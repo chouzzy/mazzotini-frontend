@@ -8,10 +8,9 @@ import {
 } from 'react-icons/pi';
 import { useState } from 'react';
 import { useAuth0 } from '@auth0/auth0-react';
-import axios from 'axios';
 import { useApi } from '@/hooks/useApi';
 import { PrivateDocument } from '@/types/api';
-import { toaster } from '@/components/ui/toaster';
+import { openDocument, openGeneratedDocument } from '@/utils/openDocument';
 
 const CATEGORY_LABELS: Record<string, string> = {
     CESSAO:                'Cessão',
@@ -31,30 +30,10 @@ function DocRow({ doc }: { doc: PrivateDocument }) {
     const handleDownload = async () => {
         // Documento que não veio do Legal One (ex.: comprovante enviado pelo cliente e anexado
         // pelo escritório): o arquivo já tem a URL dele, como na aba de documentos do processo
-        if (!doc.legalOneDocumentId) {
-            if (doc.url) window.open(doc.url, '_blank', 'noopener,noreferrer');
-            else toaster.create({ title: 'Documento indisponível', description: 'Fale com o escritório.', type: 'error' });
-            return;
-        }
+        if (!doc.legalOneDocumentId) return openDocument(doc.url);
         setLoading(true);
-        try {
-            const token = await getAccessTokenSilently({
-                authorizationParams: { audience: process.env.NEXT_PUBLIC_API_AUDIENCE! },
-            });
-            const res = await axios.get<{ url: string }>(
-                `${process.env.NEXT_PUBLIC_API_BASE_URL}/api/documents/${doc.id}/download-url`,
-                { headers: { Authorization: `Bearer ${token}` } }
-            );
-            window.open(res.data.url, '_blank', 'noopener,noreferrer');
-        } catch (error: any) {
-            toaster.create({
-                title: 'Não foi possível abrir o documento',
-                description: error?.response?.data?.error || 'Tente novamente em alguns instantes.',
-                type: 'error',
-            });
-        } finally {
-            setLoading(false);
-        }
+        await openGeneratedDocument(doc.id, getAccessTokenSilently);
+        setLoading(false);
     };
 
     return (

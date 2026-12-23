@@ -20,7 +20,7 @@ import { DetailedCreditAsset } from '@/app/processos/[legalOneId]/page';
 import { useState } from 'react';
 import { useAuth0 } from '@auth0/auth0-react';
 import axios from 'axios';
-import { Toaster, toaster } from '@/components/ui/toaster';
+import { toaster } from '@/components/ui/toaster';
 import { useRouter } from 'next/navigation'; 
 import { Tooltip } from '@/components/ui/tooltip';
 import { useApi } from '@/hooks/useApi'; // <-- Importar o hook da API
@@ -37,9 +37,10 @@ const formatCurrency = (value: number) => {
 
 interface AssetHeaderProps {
     asset: DetailedCreditAsset;
+    onRefresh?: () => void;
 }
 
-export function AssetHeader({ asset }: AssetHeaderProps) {
+export function AssetHeader({ asset, onRefresh }: AssetHeaderProps) {
     const [isSyncing, setIsSyncing] = useState(false);
     const { getAccessTokenSilently } = useAuth0();
     const router = useRouter(); 
@@ -87,12 +88,14 @@ export function AssetHeader({ asset }: AssetHeaderProps) {
                 window.location.reload();
             }, 3000);
 
-        } catch (error) {
+        } catch (error: any) {
+            // Uma parte pode ter entrado (os andamentos, quando só os documentos falharam)
+            onRefresh?.();
             toaster.create({
                 title: 'Erro na Sincronização',
-                description: 'Não foi possível buscar as atualizações. Tente novamente.',
+                description: error?.response?.data?.error || 'Não foi possível buscar as atualizações. Tente novamente.',
                 type: 'error',
-                duration: 5000,
+                duration: 9000,
                 closable: true,
             });
         } finally {

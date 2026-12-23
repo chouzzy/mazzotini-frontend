@@ -14,7 +14,7 @@ import { BackfillErrorItem, backfillErrorsFileName, backfillErrorsToCsv } from '
 import { useAuth0 } from '@auth0/auth0-react';
 import { AuthenticationGuard } from '@/app/components/auth/AuthenticationGuard';
 import { ReferralToProcessesSection } from '@/app/components/management/ReferralToProcessesSection';
-import { Toaster, toaster } from '@/components/ui/toaster';
+import { toaster } from '@/components/ui/toaster';
 import axios from 'axios';
 import { useState, useEffect, useRef } from 'react';
 
@@ -96,10 +96,12 @@ interface SyncContractsStatus {
  */
 function SyncContractsDetails({ result }: { result: SyncContractsResultView }) {
     const reasons = Object.entries(result.skipReasons);
+    // Cada motivo contado tem uma linha na lista, que o backend corta em 200
+    const pendingTotal = reasons.reduce((sum, [, count]) => sum + count, 0);
     if (!reasons.length && !result.importedWithoutProcess && !result.errors.length) return null;
 
     return (
-        <VStack align="stretch" gap={2} mt={4} fontSize="sm">
+        <VStack align="stretch" gap={2} px={5} pb={5} fontSize="sm">
             {result.importedWithoutProcess > 0 && (
                 <Text color="gray.400">
                     {result.importedWithoutProcess} documento(s) gravado(s) só na lista do cliente, porque a pasta do contrato
@@ -108,24 +110,32 @@ function SyncContractsDetails({ result }: { result: SyncContractsResultView }) {
             )}
             {reasons.length > 0 && (
                 <Box>
-                    <Text fontWeight="semibold" mb={1}>Não chegaram ao cliente:</Text>
+                    <Text fontWeight="semibold" mb={1}>Documentos que não chegaram a todos os clientes:</Text>
                     {reasons.map(([reason, count]) => (
                         <Text key={reason} color="gray.300">{count} — {reason}</Text>
                     ))}
                 </Box>
             )}
             {result.pending.length > 0 && (
-                <Box maxH="200px" overflowY="auto" borderWidth="1px" borderColor="gray.700" borderRadius="md" p={2}>
-                    {result.pending.map(line => (
-                        <Text key={line} fontFamily="mono" fontSize="xs" color="gray.400">{line}</Text>
-                    ))}
+                <Box>
+                    {result.pending.length < pendingTotal && (
+                        <Text fontSize="xs" color="gray.500" mb={1}>Mostrando {result.pending.length} de {pendingTotal}</Text>
+                    )}
+                    <Box maxH="200px" overflowY="auto" borderWidth="1px" borderColor="gray.700" borderRadius="md" p={2}>
+                        {result.pending.map((line, i) => (
+                            <Text key={i} fontFamily="mono" fontSize="xs" color="gray.400">{line}</Text>
+                        ))}
+                    </Box>
                 </Box>
             )}
             {result.errors.length > 0 && (
-                <Box maxH="160px" overflowY="auto" borderWidth="1px" borderColor="red.800" borderRadius="md" p={2}>
-                    {result.errors.map(line => (
-                        <Text key={line} fontFamily="mono" fontSize="xs" color="red.300">{line}</Text>
-                    ))}
+                <Box>
+                    <Text fontWeight="semibold" mb={1}>Com erro nesta execução (a próxima sincronização tenta de novo):</Text>
+                    <Box maxH="160px" overflowY="auto" borderWidth="1px" borderColor="red.800" borderRadius="md" p={2}>
+                        {result.errors.map((line, i) => (
+                            <Text key={i} fontFamily="mono" fontSize="xs" color="red.300">{line}</Text>
+                        ))}
+                    </Box>
                 </Box>
             )}
         </VStack>
@@ -198,6 +208,8 @@ function ConfiguracoesContent() {
     const [sinceDate, setSinceDate] = useState('');
     const [syncingContracts, setSyncingContracts] = useState(false);
     const [syncResult, setSyncResult] = useState<SyncContractsResultView | null>(null);
+    /** Como terminou a última execução; a que falhou deixa em `syncResult` o resultado da anterior. */
+    const [syncEnd, setSyncEnd] = useState<Pick<SyncContractsStatus, 'status' | 'finishedAt' | 'lastError'> | null>(null);
     const [backfillingInvestors, setBackfillingInvestors] = useState(false);
     const [retryingEnrichments, setRetryingEnrichments] = useState(false);
     const [backfillStatus, setBackfillStatus] = useState<BackfillStatus | null>(null);
@@ -247,6 +259,7 @@ function ConfiguracoesContent() {
     };
 
     const applySyncStatus = (data: SyncContractsStatus) => {
+        setSyncEnd(data);
         if (data.lastResult) {
             setSyncResult({
                 imported: data.lastResult.documentsImported,
@@ -266,13 +279,18 @@ function ConfiguracoesContent() {
 
     const startSyncPolling = () => {
         if (syncPollRef.current) return;
+        let fetching = false;
+        let failures = 0;
         syncPollRef.current = setInterval(async () => {
+            if (fetching) return;
+            fetching = true;
             try {
                 const res = await axios.get<SyncContractsStatus>(
                     `${process.env.NEXT_PUBLIC_API_BASE_URL}/api/assets/sync-fee-contracts/status`,
-                    { headers: await authHeaders() }
+                    { headers: await authHeaders(), timeout: 15000 }
                 );
                 const data = res.data;
+                failures = 0;
                 if (data.status === 'running') return;
                 stopSyncPolling();
                 setSyncingContracts(false);
@@ -289,8 +307,29 @@ function ConfiguracoesContent() {
                         description: data.lastError ?? 'Tente de novo em alguns minutos.',
                         type: 'error',
                     });
+                } else if (data.status === 'idle') {
+                    // O andamento fica na memória do servidor: "idle" no meio dela é um reinício
+                    toaster.create({
+                        title: 'A sincronização foi interrompida.',
+                        description: 'O servidor reiniciou antes do fim. Sincronize de novo: o que já entrou não duplica.',
+                        type: 'warning',
+                        duration: 15000,
+                        closable: true,
+                    });
                 }
-            } catch { /* silencia erros de polling */ }
+            } catch {
+                if (++failures === 10) {
+                    toaster.create({
+                        title: 'Sem resposta do servidor.',
+                        description: 'A sincronização pode continuar rodando. Esta tela segue tentando acompanhar.',
+                        type: 'warning',
+                        duration: 15000,
+                        closable: true,
+                    });
+                }
+            } finally {
+                fetching = false;
+            }
         }, 3000);
     };
 
@@ -431,6 +470,7 @@ function ConfiguracoesContent() {
     const handleSyncContracts = async () => {
         setSyncingContracts(true);
         setSyncResult(null);
+        setSyncEnd(null);
         try {
             const res = await axios.post<SyncContractsStatus & { documentsImported?: number; documentsSkipped?: number; errors?: string[] }>(
                 `${process.env.NEXT_PUBLIC_API_BASE_URL}/api/assets/sync-fee-contracts`,
@@ -501,7 +541,6 @@ function ConfiguracoesContent() {
 
     return (
         <Flex w="100%" flexDir="column" gap={8}>
-            <Toaster />
 
             <HStack gap={3}>
                 <Flex w={10} h={10} borderRadius="lg" bg="brand.900" align="center" justify="center"
@@ -909,7 +948,7 @@ function ConfiguracoesContent() {
                             #Nfs-e (notas fiscais) e #Diversos. O cliente é localizado pelo CPF/CNPJ do contato vinculado.
                         </Text>
                         <Text fontSize="xs" color="gray.500" mt={2}>
-                            Roda sozinha todos os dias às 5h. Use o botão para não esperar.
+                            Roda sozinha todos os dias às 5h. Use o botão para não esperar: pode levar vários minutos, e dá para sair da tela.
                         </Text>
                     </Box>
                     <HStack px={5} py={5} gap={4} wrap="wrap" align="center">
@@ -943,6 +982,14 @@ function ConfiguracoesContent() {
                             </HStack>
                         )}
                     </HStack>
+
+                    {syncEnd?.finishedAt && (
+                        <Text px={5} pb={syncResult ? 3 : 5} fontSize="xs" color={syncEnd.status === 'error' ? 'red.300' : 'gray.500'}>
+                            {syncEnd.status === 'error' ? 'A última sincronização falhou em ' : 'Última sincronização: '}
+                            {new Date(syncEnd.finishedAt).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}
+                            {syncEnd.status === 'error' && `. ${syncEnd.lastError ?? 'Tente de novo em alguns minutos.'}${syncResult ? ' O resultado abaixo e os totais são da anterior.' : ''}`}
+                        </Text>
+                    )}
 
                     {syncResult && <SyncContractsDetails result={syncResult} />}
                 </Box>
