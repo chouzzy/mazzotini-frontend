@@ -14,7 +14,7 @@ import { BackfillErrorItem, backfillErrorsFileName, backfillErrorsToCsv } from '
 import { useAuth0 } from '@auth0/auth0-react';
 import { AuthenticationGuard } from '@/app/components/auth/AuthenticationGuard';
 import { ReferralToProcessesSection } from '@/app/components/management/ReferralToProcessesSection';
-import { Toaster, toaster } from '@/components/ui/toaster';
+import { toaster } from '@/components/ui/toaster';
 import axios from 'axios';
 import { useState, useEffect, useRef } from 'react';
 
@@ -541,7 +541,6 @@ function ConfiguracoesContent() {
 
     return (
         <Flex w="100%" flexDir="column" gap={8}>
-            <Toaster />
 
             <HStack gap={3}>
                 <Flex w={10} h={10} borderRadius="lg" bg="brand.900" align="center" justify="center"

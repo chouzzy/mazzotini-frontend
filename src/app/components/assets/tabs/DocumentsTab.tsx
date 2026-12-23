@@ -14,7 +14,7 @@ import { DetailedCreditAsset } from '@/app/processos/[legalOneId]/page';
 import { ProcessDocument, DocumentSection } from '@/types/api';
 import { useAuth0 } from '@auth0/auth0-react';
 import axios from 'axios';
-import { Toaster, toaster } from '@/components/ui/toaster';
+import { toaster } from '@/components/ui/toaster';
 import { useApi } from '@/hooks/useApi';
 import { openDocument, openGeneratedDocument } from '@/utils/openDocument';
 
@@ -378,7 +378,6 @@ export function DocumentsTab({ asset, onRefresh }: TabProps) {
 
     return (
         <VStack gap={4} align="stretch" w="100%">
-            <Toaster />
 
             {/* Jurídicos */}
             <SectionCard icon={PiScales} iconColor="brand.400" title="Documentos Jurídicos"

@@ -17,9 +17,10 @@ import { AssetHeader } from '@/app/components/assets/AssetsHeader';
 
 const asset = { id: 'ativo-1', legalOneId: 1, processNumber: '0000001-00.2020.8.26.0100', status: 'Ativo', originalValue: 0, acquisitionValue: 0, currentValue: 0, investors: [], updates: [], documents: [] };
 
+const onRefresh = vi.fn();
 const syncAndFail = async (error: unknown) => {
     axiosMock.post.mockRejectedValue(error);
-    render(<ChakraProvider value={defaultSystem}><AssetHeader asset={asset as never} /></ChakraProvider>);
+    render(<ChakraProvider value={defaultSystem}><AssetHeader asset={asset as never} onRefresh={onRefresh} /></ChakraProvider>);
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Sincronizar/ })); });
     return toasts.create.mock.calls.at(-1)![0];
 };
@@ -27,9 +28,10 @@ const syncAndFail = async (error: unknown) => {
 describe('AssetHeader: falha na sincronização', () => {
     beforeEach(() => { vi.clearAllMocks(); });
 
-    it('mostra a mensagem do backend', async () => {
+    it('mostra a mensagem do backend e atualiza a tela com o que já entrou', async () => {
         const message = 'Os andamentos foram sincronizados, mas não foi possível buscar os documentos.';
         expect(await syncAndFail({ response: { data: { error: message } } })).toMatchObject({ type: 'error', description: message });
+        expect(onRefresh).toHaveBeenCalledTimes(1);
     });
 
     it('sem mensagem do backend (tempo esgotado), mantém o texto padrão', async () => {

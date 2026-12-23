@@ -11,7 +11,7 @@ import { useApi } from '@/hooks/useApi';
 import { useAuth0 } from '@auth0/auth0-react';
 import { AssetTabs } from '@/app/components/assets/AssetTabs';
 import { AssetHeader } from '@/app/components/assets/AssetsHeader';
-import { Toaster, toaster } from '@/components/ui/toaster';
+import { toaster } from '@/components/ui/toaster';
 import axios from 'axios';
 import { useState, useMemo } from 'react';
 import { useViewMode } from '@/context/ViewModeContext';
@@ -238,8 +238,7 @@ export default function AssetDetailsPage() {
 
   return (
     <VStack align="stretch" gap={8} minW={0}>
-      <Toaster />
-      <AssetHeader asset={asset} />
+      <AssetHeader asset={asset} onRefresh={mutate} />
       {(isInvestor || (isRawAssociate && ownsAsset)) && myProfile?.id && (
         <AssociateSection asset={asset} myUserId={myProfile.id} onUpdate={mutate} />
       )}
