@@ -1,4 +1,5 @@
 import axios from 'axios';
+import type { Auth0ContextInterface } from '@auth0/auth0-react';
 import { toaster } from '@/components/ui/toaster';
 
 /**
@@ -26,7 +27,7 @@ export function openDocument(url?: string | null) {
 }
 
 /** Pede ao backend o link do documento, que é gerado na hora e pode demorar alguns segundos, e abre. */
-export async function openGeneratedDocument(documentId: string, getAccessTokenSilently: (options: object) => Promise<string>) {
+export async function openGeneratedDocument(documentId: string, getAccessTokenSilently: Auth0ContextInterface['getAccessTokenSilently']) {
     try {
         const token = await getAccessTokenSilently({ authorizationParams: { audience: process.env.NEXT_PUBLIC_API_AUDIENCE! } });
         const res = await axios.get<{ url?: string }>(
